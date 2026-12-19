@@ -10,19 +10,14 @@
   padding-inline: 16px;
   background: var(--shell-topbar-bg);
   border-bottom: 1px solid var(--shell-border);
-  z-index: 20;
-}
-
-@media (min-width: 1024px) {
-  .topBar {
-    left: var(--shell-sidebar-width);
-  }
+  z-index: 40;
 }
 
 .brand {
   display: flex;
   align-items: center;
   flex-shrink: 0;
+  width: calc(var(--shell-sidebar-width) - 16px);
 }
 
 .logo {

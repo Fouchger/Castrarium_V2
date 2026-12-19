@@ -1,6 +1,7 @@
 .sidebar {
   position: fixed;
-  inset-block: 0;
+  top: var(--shell-topbar-height);
+  bottom: 0;
   left: 0;
   width: var(--shell-sidebar-width);
   background: var(--shell-sidebar-bg);
