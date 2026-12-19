@@ -45,6 +45,25 @@ Scale workers:
 docker compose up --scale worker=4 -d
 ```
 
+## Staging
+
+A separate, persistent stack (`docker-compose.staging.yml`) for manually testing merged `dev`
+work in a browser, rather than the throwaway dev loop above — built images (production frontend
+build served by nginx, not the dev server), its own named volumes, on ports `:8077` (web) and
+`:8078` (api) so it can run alongside the dev stack without clashing:
+
+```powershell
+docker compose -f docker-compose.staging.yml up -d --build
+```
+
+To upgrade it to the latest `dev` as development progresses:
+
+```powershell
+scripts/staging-deploy.sh
+```
+
+(Refuses to run from a dirty working tree or a branch other than `dev`.)
+
 ### Without Docker
 
 ```powershell
