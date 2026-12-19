@@ -5,7 +5,7 @@
 // user menu far right (wiki: UI-UX-and-Functionality-Rules rule 2).
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import logoMark from '../../assets/brand/logo-mark.svg';
+import logoWordmark from '../../assets/brand/logo-wordmark-dark.svg';
 import { SearchIcon } from './icons';
 import UserMenu from './UserMenu';
 import styles from './TopBar.module.css';
@@ -16,7 +16,7 @@ export default function TopBar() {
   return (
     <header className={styles.topBar}>
       <Link to="/" className={styles.brand} aria-label="Castrarium home">
-        <img src={logoMark} alt="" className={styles.logo} />
+        <img src={logoWordmark} alt="" className={styles.logo} />
       </Link>
 
       <div className={styles.searchWrap}>
