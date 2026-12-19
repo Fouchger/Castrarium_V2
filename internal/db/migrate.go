@@ -1,0 +1,34 @@
+package db
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// Migrate applies Castrarium's schema. Statements are idempotent
+// (CREATE ... IF NOT EXISTS) rather than versioned migrations, since the
+// schema is still small and changing fast during Phase 2 - a real
+// migration tool can replace this once it's worth the overhead.
+func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
+	const schema = `
+CREATE TABLE IF NOT EXISTS users (
+	id TEXT PRIMARY KEY,
+	email TEXT NOT NULL UNIQUE,
+	display_name TEXT NOT NULL DEFAULT '',
+	password_hash TEXT,
+	plex_id TEXT UNIQUE,
+	plex_username TEXT,
+	plex_token TEXT,
+	avatar TEXT,
+	is_admin BOOLEAN NOT NULL DEFAULT FALSE,
+	created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+`
+	if _, err := pool.Exec(ctx, schema); err != nil {
+		return fmt.Errorf("applying schema: %w", err)
+	}
+
+	return nil
+}

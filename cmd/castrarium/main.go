@@ -44,6 +44,11 @@ func main() {
 	}
 	defer pool.Close()
 
+	if err := db.Migrate(ctx, pool); err != nil {
+		slog.Error("migrating database", "error", err)
+		os.Exit(1)
+	}
+
 	rdb := redis.NewClient(&redis.Options{Addr: cfg.RedisAddr})
 	defer rdb.Close()
 
@@ -67,7 +72,7 @@ func main() {
 }
 
 func runAPI(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, rdb *redis.Client) {
-	handler := api.New(pool, rdb)
+	handler := api.New(pool, rdb, cfg.TMDBAPIKey)
 	srv := &http.Server{Addr: cfg.HTTPAddr, Handler: handler}
 
 	go func() {

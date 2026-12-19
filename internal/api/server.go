@@ -9,17 +9,31 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
+
+	"github.com/Fouchger/Castrarium/internal/auth"
+	"github.com/Fouchger/Castrarium/internal/tmdb"
+	"github.com/Fouchger/Castrarium/internal/user"
 )
 
 // Server bundles the dependencies HTTP handlers need.
 type Server struct {
-	db    *pgxpool.Pool
-	redis *redis.Client
+	db       *pgxpool.Pool
+	redis    *redis.Client
+	users    *user.Repository
+	sessions *auth.SessionStore
+	tmdb     *tmdb.Client
 }
 
-// New builds a Server and its router.
-func New(db *pgxpool.Pool, rdb *redis.Client) http.Handler {
-	s := &Server{db: db, redis: rdb}
+// New builds a Server and its router. tmdbAPIKey may be empty - TMDB-backed
+// endpoints degrade gracefully rather than erroring when it is.
+func New(db *pgxpool.Pool, rdb *redis.Client, tmdbAPIKey string) http.Handler {
+	s := &Server{
+		db:       db,
+		redis:    rdb,
+		users:    user.NewRepository(db),
+		sessions: auth.NewSessionStore(rdb),
+		tmdb:     tmdb.New(tmdbAPIKey),
+	}
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
@@ -30,6 +44,7 @@ func New(db *pgxpool.Pool, rdb *redis.Client) http.Handler {
 	r.Get("/healthz", s.handleHealthz)
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Get("/status", s.handleStatus)
+		r.Get("/backdrops", s.handleBackdrops)
 		s.mountAuth(r)
 		s.mountUsers(r)
 		s.mountSettings(r)

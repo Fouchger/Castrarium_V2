@@ -40,6 +40,9 @@ services:
     build: .
     restart: unless-stopped
     command: ["-role=api"]
+    env_file:
+      - path: .env
+        required: false
     environment:
       HTTP_ADDR: ":8080"
       DATABASE_URL: postgres://castrarium:castrarium@postgres:5432/castrarium?sslmode=disable
@@ -75,7 +78,7 @@ services:
       target: dev
     restart: unless-stopped
     environment:
-      VITE_API_URL: http://localhost:8080
+      VITE_API_PROXY_TARGET: http://api:8080
     ports:
       - "5173:5173"
     volumes:

@@ -1,0 +1,104 @@
+.page {
+  position: relative;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 56px 16px;
+  box-sizing: border-box;
+  background: var(--shell-bg);
+  overflow: hidden;
+}
+
+/* Stand-in for Seerr's ImageFader (a slideshow of real TMDB backdrops,
+   which there's no data to source yet - see LoginPage.tsx): large, soft,
+   blurred color blobs in the brand's own purples, giving the same sense
+   of an atmospheric background behind the card without implying real
+   content. */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background:
+    radial-gradient(circle at 15% 20%, rgba(127, 119, 221, 0.35), transparent 45%),
+    radial-gradient(circle at 85% 15%, rgba(60, 52, 137, 0.45), transparent 50%),
+    radial-gradient(circle at 50% 85%, rgba(127, 119, 221, 0.25), transparent 50%);
+  filter: blur(40px);
+}
+
+/* Large stacked logo (icon above wordmark), matching Seerr's
+   logo_stacked.svg at h-48 - not a small corner icon. */
+.logoBlock {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-top: 40px;
+}
+
+.logoMark {
+  width: 128px;
+  height: 128px;
+}
+
+.logoWordmark {
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--shell-text);
+  letter-spacing: -0.01em;
+}
+
+/* Frosted-glass card over the page background, like Seerr's
+   bg-gray-800/50 + backdrop-blur(5px) - not an opaque bordered panel. */
+.card {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 448px;
+  margin-top: 32px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--shell-sidebar-bg) 65%, transparent);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+}
+
+.errorBanner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 16px 16px 0;
+  padding: 16px;
+  border-radius: 8px;
+  background: #dc2626;
+  color: #fecaca;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.errorIcon {
+  flex-shrink: 0;
+}
+
+.cardContent {
+  padding: 32px 40px;
+}
+
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0;
+  color: var(--shell-muted);
+  font-size: 13px;
+}
+
+.divider::before,
+.divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--shell-border);
+}
