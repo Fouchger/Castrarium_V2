@@ -26,3 +26,4 @@ When code is ported or closely translated from this project:
 | 2026-12-20 | `web/src/components/Layout/PageToolbarButton.tsx` | `frontend/src/Components/Page/Toolbar/PageToolbarButton.tsx` | Icon prop takes a component (this repo's own `icons.tsx`) instead of Sonarr's FontAwesome icon-name registry. |
 | 2026-12-20 | `web/src/components/Layout/PageToolbarSeparator.tsx` | `frontend/src/Components/Page/Toolbar/PageToolbarSeparator.tsx` | Direct translation. |
 | 2026-12-20 | `web/src/components/Layout/PageToolbarSpacer.tsx` | `frontend/src/Components/Page/Toolbar/PageToolbarSpacer.tsx` | Direct translation. |
+| 2026-12-20 | `web/src/components/Layout/Sidebar.tsx` | `frontend/src/Components/Page/Sidebar/PageSidebar.tsx` | Expand-a-link's-children-in-place-when-active behavior (Settings/System subsections), confirmed against a live Sonarr instance. |
