@@ -1,7 +1,9 @@
 // Ported from Seerr's src/components/Login/PlexLoginButton.tsx (MIT):
 // triggers the popup OAuth flow (web/src/lib/plexOAuth.ts) and posts the
-// resulting token to the backend.
+// resulting token to the backend. Renders Plex's own wordmark (confirmed
+// against a live Seerr instance's login page), not plain text.
 import { useState } from 'react';
+import plexLogo from '../../assets/services/plex.svg';
 import { loginWithPlex } from '../../lib/plexOAuth';
 import styles from './LoginForm.module.css';
 
@@ -40,8 +42,14 @@ export default function PlexLoginButton({ onSuccess, onError }: PlexLoginButtonP
   };
 
   return (
-    <button type="button" className={styles.plexButton} onClick={handleClick} disabled={isProcessing}>
-      {isProcessing ? 'Connecting…' : 'Use your Plex account'}
+    <button
+      type="button"
+      className={styles.plexButton}
+      onClick={handleClick}
+      disabled={isProcessing}
+      aria-label="Use your Plex account"
+    >
+      {isProcessing ? <span>Connecting…</span> : <img src={plexLogo} alt="Plex" className={styles.plexLogo} />}
     </button>
   );
 }

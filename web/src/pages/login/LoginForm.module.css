@@ -18,9 +18,9 @@
 
 .input {
   width: 100%;
-  height: 40px;
-  padding-inline: 12px;
-  border-radius: 8px;
+  height: 42px;
+  padding-inline: 14px;
+  border-radius: 10px;
   border: 1px solid var(--shell-border);
   background: var(--shell-input-bg);
   color: var(--shell-text);
@@ -33,21 +33,66 @@
   outline-offset: 1px;
 }
 
+.passwordWrap {
+  position: relative;
+  display: flex;
+  width: 100%;
+}
+
+.passwordWrap .input {
+  padding-right: 44px;
+}
+
+.passwordToggle {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--shell-muted);
+  cursor: pointer;
+}
+
+.passwordToggle:hover {
+  color: var(--shell-text);
+}
+
+.passwordToggle svg {
+  width: 18px;
+  height: 18px;
+}
+
 .error {
   font-size: 13px;
   color: #fca5a5;
 }
 
 .submit {
-  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 42px;
   margin-top: 4px;
   border: none;
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--accent);
   color: var(--shell-on-accent);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+}
+
+.submitIcon {
+  width: 18px;
+  height: 18px;
 }
 
 .submit:hover:not(:disabled) {
@@ -60,11 +105,14 @@
 }
 
 .plexButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
-  height: 40px;
+  height: 42px;
   border: 1px solid #cc7b19;
-  border-radius: 8px;
-  background: rgba(204, 123, 25, 0.25);
+  border-radius: 10px;
+  background: rgba(204, 123, 25, 0.3);
   color: var(--shell-text);
   font: inherit;
   font-weight: 600;
@@ -72,10 +120,14 @@
 }
 
 .plexButton:hover:not(:disabled) {
-  background: rgba(204, 123, 25, 0.4);
+  background: rgba(204, 123, 25, 0.5);
 }
 
 .plexButton:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.plexLogo {
+  height: 20px;
 }

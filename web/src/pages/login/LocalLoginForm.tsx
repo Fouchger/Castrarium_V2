@@ -1,8 +1,12 @@
 // Ported from Seerr's src/components/Login/LocalLogin.tsx (MIT): email +
-// password form, inline validation, loading/error states. Formik/Yup
-// aren't dependencies here, so validation is done by hand; no demo-mode or
-// password-reset-link wiring yet (reset lands with issue #23/#24).
+// password form, inline validation, loading/error states, and (confirmed
+// against a live Seerr instance's login page) a show/hide toggle on the
+// password field (Seerr's SensitiveInput) plus an icon on the submit
+// button. Formik/Yup aren't dependencies here, so validation is done by
+// hand; no demo-mode or password-reset-link wiring yet (reset lands with
+// issue #23/#24).
 import { useState, type FormEvent } from 'react';
+import { EyeIcon, EyeOffIcon, LoginIcon } from '../../components/Layout/icons';
 import styles from './LoginForm.module.css';
 
 interface LocalLoginFormProps {
@@ -12,6 +16,7 @@ interface LocalLoginFormProps {
 export default function LocalLoginForm({ onSuccess }: LocalLoginFormProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -69,22 +74,33 @@ export default function LocalLoginForm({ onSuccess }: LocalLoginFormProps) {
       </div>
 
       <div className={styles.field}>
-        <input
-          id="password"
-          name="password"
-          type="password"
-          autoComplete="current-password"
-          placeholder="Password"
-          className={styles.input}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
+        <div className={styles.passwordWrap}>
+          <input
+            id="password"
+            name="password"
+            type={showPassword ? 'text' : 'password'}
+            autoComplete="current-password"
+            placeholder="Password"
+            className={styles.input}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+          <button
+            type="button"
+            className={styles.passwordToggle}
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
+            onClick={() => setShowPassword((v) => !v)}
+          >
+            {showPassword ? <EyeOffIcon /> : <EyeIcon />}
+          </button>
+        </div>
       </div>
 
       {error && <div className={styles.error}>{error}</div>}
 
       <button type="submit" className={styles.submit} disabled={isSubmitting}>
-        {isSubmitting ? 'Signing In…' : 'Sign In'}
+        <LoginIcon className={styles.submitIcon} />
+        <span>{isSubmitting ? 'Signing In…' : 'Sign In'}</span>
       </button>
     </form>
   );
