@@ -42,11 +42,14 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Light theme - the brand README's light-mode values (the primary purple
+   as accent instead of its lighter dark-mode tile fill, and the light-mode
+   wordmark text color for body text). Applies when the OS prefers light
+   and Settings > General hasn't pinned 'dark' (:root:not([data-theme]) or
+   :root[data-theme='light']), or always when it's pinned 'light'
+   regardless of the OS setting - see src/lib/theme.ts. */
 @media (prefers-color-scheme: light) {
-  :root {
-    /* Light theme - the brand README's light-mode values (the primary
-       purple as accent instead of its lighter dark-mode tile fill, and the
-       light-mode wordmark text color for body text). */
+  :root:not([data-theme='dark']) {
     --accent: #3c3489;
     --accent-bg: rgba(60, 52, 137, 0.08);
     --accent-border: rgba(60, 52, 137, 0.35);
@@ -61,6 +64,22 @@
 
     color-scheme: light;
   }
+}
+
+:root[data-theme='light'] {
+  --accent: #3c3489;
+  --accent-bg: rgba(60, 52, 137, 0.08);
+  --accent-border: rgba(60, 52, 137, 0.35);
+  --shell-bg: #ffffff;
+  --shell-sidebar-bg: #f3f1fb;
+  --shell-input-bg: #f5f4fb;
+  --shell-menu-bg: #ffffff;
+  --shell-border: #e3e0f3;
+  --shell-hover-bg: #ece9fb;
+  --shell-text: #26215c;
+  --shell-muted: #6b6480;
+
+  color-scheme: light;
 }
 
 body {
