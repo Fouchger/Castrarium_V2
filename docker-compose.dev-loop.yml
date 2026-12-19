@@ -1,27 +1,20 @@
-# Persistent, production-style stack tracking main - the last released
-# version, never anything still in review on dev. Same shape as
-# docker-compose.dev.yml (built images, its own named volumes), on
-# different ports so both can run side by side: :8087 (web) and :8088
-# (api), vs. the dev stack's :8077/:8078.
-#
-# Bring up / upgrade with scripts/deploy-stable.sh (pulls main first), or
-# manually:
-#   docker compose -f docker-compose.stable.yml up -d --build
-#
-# main only moves forward via a deliberate release (see CONTRIBUTING.md),
-# so this stack never runs untested dev work.
-name: castrarium-stable
-
+# Active local development with hot-reload: the frontend runs the Vite dev
+# server with the source bind-mounted, so edits apply immediately with no
+# rebuild. Not for deployment - see docker-compose.yml (production/stable)
+# and docker-compose.dev.yml (a persistent instance tracking dev).
 services:
   postgres:
+    container_name: castrarium-postgres
     image: postgres:latest
     restart: unless-stopped
     environment:
       POSTGRES_USER: castrarium
       POSTGRES_PASSWORD: castrarium
       POSTGRES_DB: castrarium
+    ports:
+      - "5432:5432"
     volumes:
-      - stable_postgres:/var/lib/postgresql
+      - ./appdata/postgres:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U castrarium"]
       interval: 5s
@@ -29,10 +22,13 @@ services:
       retries: 10
 
   redis:
+    container_name: castrarium-redis
     image: redis:latest
     restart: unless-stopped
+    ports:
+      - "6379:6379"
     volumes:
-      - stable_redis:/data
+      - ./appdata/redis:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -40,6 +36,7 @@ services:
       retries: 10
 
   api:
+    container_name: castrarium-api
     build: .
     restart: unless-stopped
     command: ["-role=api"]
@@ -48,7 +45,7 @@ services:
       DATABASE_URL: postgres://castrarium:castrarium@postgres:5432/castrarium?sslmode=disable
       REDIS_ADDR: redis:6379
     ports:
-      - "8088:8080"
+      - "8080:8080"
     depends_on:
       postgres:
         condition: service_healthy
@@ -68,17 +65,21 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    deploy:
+      replicas: 2
 
   web:
+    container_name: castrarium-web
     build:
       context: ./web
-      target: production
+      target: dev
     restart: unless-stopped
+    environment:
+      VITE_API_URL: http://localhost:8080
     ports:
-      - "8087:80"
+      - "5173:5173"
+    volumes:
+      - ./web:/app
+      - /app/node_modules
     depends_on:
       - api
-
-volumes:
-  stable_postgres:
-  stable_redis:

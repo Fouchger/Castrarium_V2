@@ -28,12 +28,34 @@ host and the Proxmox LXC prod host are plain Linux, so the layout is identical o
 never goes in git. Run `scripts/backup.sh` from the repo root on either host to snapshot
 Postgres, Redis, and `appdata/` into a timestamped folder under `appbackup/`.
 
-## Development
+## Production / stable
 
-Everything runs in Docker:
+`docker-compose.yml` (the plain, unsuffixed name) is the production stack: built images,
+including the frontend's nginx-served production build (`web/nginx.conf` handles SPA routing and
+proxies `/api` to the backend). This is what `deploy/docker/install.sh` deploys to a real host,
+and it's also what to run locally as a stable instance tracking `main` — never anything still in
+review on `dev`.
 
 ```powershell
-docker compose up --build
+docker compose up -d --build
+```
+
+To upgrade an existing deployment to the latest `main`:
+
+```powershell
+scripts/deploy.sh
+```
+
+(Refuses to run from a dirty working tree or a branch other than `main`. A real host deployed via
+`install.sh` has an equivalent "update" option in its own menu.)
+
+## Development
+
+For active local development with hot-reload, use `docker-compose.dev-loop.yml` — the frontend
+runs the Vite dev server with the source bind-mounted, so edits apply immediately:
+
+```powershell
+docker compose -f docker-compose.dev-loop.yml up --build
 ```
 
 This starts Postgres, Redis, the API (`:8080`), a scalable worker pool, and the frontend dev
@@ -42,35 +64,27 @@ server (`:5173`, proxying to the API).
 Scale workers:
 
 ```powershell
-docker compose up --scale worker=4 -d
+docker compose -f docker-compose.dev-loop.yml up --scale worker=4 -d
 ```
 
-## Persistent test stacks
+### Dev test stack
 
-Two separate, long-running stacks for manually testing in a browser, rather than the throwaway
-dev loop above — built images (production frontend build served by nginx, not the dev server),
-each with its own named volumes:
-
-| Stack | Compose file | Tracks | Upgrade script | Ports (web / api) |
-|---|---|---|---|---|
-| Dev | `docker-compose.dev.yml` | `dev` branch | `scripts/deploy-dev.sh` | `:8077` / `:8078` |
-| Stable | `docker-compose.stable.yml` | `main` branch | `scripts/deploy-stable.sh` | `:8087` / `:8088` |
-
-Each tracks exactly one branch, so the stable stack can never end up running untested `dev` work
-and vice versa. Run each from its **own** checkout of the repo — one checked out on `dev`, the
-other on `main` — not from the checkout you use for feature-branch work, since a checkout can
-only have one branch checked out at a time and these need to upgrade independently. See the
-wiki's Deployment page for the suggested directory layout.
-
-Bring either up for the first time with (from the right checkout):
+For a persistent, always-up instance tracking unreleased `dev` work (rather than hot-reloading
+whatever you're actively editing), use `docker-compose.dev.yml` — same production-style build as
+the stack above, on its own ports (`:8077` web / `:8078` api) and named volumes so it can run
+alongside both the production stack and the hot-reload loop without colliding:
 
 ```powershell
-docker compose -f docker-compose.dev.yml up -d --build      # or docker-compose.stable.yml
+docker compose -f docker-compose.dev.yml up -d --build
 ```
 
-From then on, `scripts/deploy-dev.sh` / `scripts/deploy-stable.sh` pull the latest commit on
-their branch, rebuild, and restart — refusing to run on a dirty working tree or the wrong branch,
-so neither script can deploy uncommitted or off-branch code.
+```powershell
+scripts/deploy-dev.sh   # pulls latest dev, rebuilds, restarts
+```
+
+Run this from its own checkout, checked out on `dev` — not the checkout you use for
+feature-branch work, and not the one running the production stack. See the wiki's Deployment page
+for why.
 
 ### Without Docker
 

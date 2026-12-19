@@ -1,10 +1,10 @@
 # Persistent, production-style stack tracking the dev branch - for
 # manually testing in-progress, unreleased work as Phase 2+ features land.
-# Built images (not the bind-mounted dev frontend in docker-compose.yml),
+# Built images (not the bind-mounted frontend in docker-compose.dev-loop.yml),
 # named volumes of its own, and fixed ports chosen to avoid colliding with
-# the plain dev-loop stack, the stable stack (docker-compose.stable.yml),
-# and common *arr defaults (Sonarr 8989, Radarr 7878, Lidarr 8686,
-# Prowlarr 9696, Bazarr 6767, qBittorrent 8080).
+# the dev-loop stack, the production/stable stack (docker-compose.yml), and
+# common *arr defaults (Sonarr 8989, Radarr 7878, Lidarr 8686, Prowlarr
+# 9696, Bazarr 6767, qBittorrent 8080).
 #
 # Bring up / upgrade with scripts/deploy-dev.sh (pulls dev first), or
 # manually:
