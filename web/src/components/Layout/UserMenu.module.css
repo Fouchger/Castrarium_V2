@@ -1,0 +1,65 @@
+.wrap {
+  position: relative;
+}
+
+.avatarButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: 1px solid var(--shell-border);
+  background: var(--shell-input-bg);
+  color: var(--shell-text);
+  cursor: pointer;
+}
+
+.avatarButton:hover {
+  border-color: var(--accent);
+}
+
+.avatarIcon {
+  width: 18px;
+  height: 18px;
+}
+
+.menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  min-width: 180px;
+  background: var(--shell-menu-bg);
+  border: 1px solid var(--shell-border);
+  border-radius: 8px;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 40;
+}
+
+.menuItem {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--shell-text);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.menuItem:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--shell-on-accent);
+}
+
+.menuItem:disabled {
+  color: var(--shell-muted);
+  cursor: not-allowed;
+}

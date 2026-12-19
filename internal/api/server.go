@@ -30,6 +30,10 @@ func New(db *pgxpool.Pool, rdb *redis.Client) http.Handler {
 	r.Get("/healthz", s.handleHealthz)
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Get("/status", s.handleStatus)
+		s.mountAuth(r)
+		s.mountUsers(r)
+		s.mountSettings(r)
+		s.mountSystem(r)
 	})
 
 	return r

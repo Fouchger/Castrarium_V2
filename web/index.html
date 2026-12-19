@@ -5,6 +5,16 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Castrarium</title>
+    <script>
+      // Applied before first paint to avoid a flash of the wrong theme;
+      // kept in sync with src/lib/theme.ts's storage key/values.
+      (function () {
+        var stored = localStorage.getItem('castrarium:theme');
+        if (stored === 'light' || stored === 'dark') {
+          document.documentElement.setAttribute('data-theme', stored);
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
