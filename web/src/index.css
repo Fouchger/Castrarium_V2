@@ -1,27 +1,11 @@
 :root {
-  /* Brand purple family (web/src/assets/brand/README.md) - the single
-     app-wide accent, replacing each source app's own accent color
-     everywhere one is used (wiki: UI-UX-and-Functionality-Rules rule 5). */
-  --accent: #7f77dd;
-  --accent-bg: rgba(127, 119, 221, 0.15);
-  --accent-border: rgba(127, 119, 221, 0.5);
-
-  /* App shell chrome - Castrarium, like its *arr/Seerr sources, is a
-     dark-first admin UI rather than a marketing page. */
-  --shell-bg: #1a1830;
-  --shell-sidebar-bg: #221f3d;
-  /* Solid brand purple (not the lighter --accent used for highlights/links)
-     so the header and each page's PageToolbar read as distinct bars, like
-     the solid-colored header the source *arr apps use - confirmed against
-     a live Sonarr instance, whose header and toolbar share one solid blue. */
+  /* Header and PageToolbar stay this fixed brand purple in both themes -
+     like the source *arr apps, whose colored header/toolbar don't change
+     with the OS light/dark setting, only the page content around them
+     does. --accent (below) is themed separately, for links/nav highlights
+     on the page's own background. */
   --shell-chrome-bg: #3c3489;
-  --shell-topbar-bg: var(--shell-chrome-bg);
-  --shell-input-bg: #15132a;
-  --shell-menu-bg: #221f3d;
-  --shell-border: #342f5c;
-  --shell-hover-bg: #2b2750;
-  --shell-text: #ece9fb;
-  --shell-muted: #9b96c4;
+  --shell-toolbar-bg: #7f77dd;
   --shell-on-accent: #ffffff;
 
   --shell-sidebar-width: 240px;
@@ -32,6 +16,21 @@
   --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
   --mono: ui-monospace, Consolas, monospace;
 
+  /* Dark theme (default) - brand palette from
+     web/src/assets/brand/README.md. */
+  --accent: #7f77dd;
+  --accent-bg: rgba(127, 119, 221, 0.15);
+  --accent-border: rgba(127, 119, 221, 0.5);
+  --shell-bg: #1a1830;
+  --shell-sidebar-bg: #221f3d;
+  --shell-topbar-bg: var(--shell-chrome-bg);
+  --shell-input-bg: #15132a;
+  --shell-menu-bg: #221f3d;
+  --shell-border: #342f5c;
+  --shell-hover-bg: #2b2750;
+  --shell-text: #ece9fb;
+  --shell-muted: #9b96c4;
+
   font: 16px/145% var(--sans);
   letter-spacing: 0.18px;
   color-scheme: dark;
@@ -41,6 +40,27 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    /* Light theme - the brand README's light-mode values (the primary
+       purple as accent instead of its lighter dark-mode tile fill, and the
+       light-mode wordmark text color for body text). */
+    --accent: #3c3489;
+    --accent-bg: rgba(60, 52, 137, 0.08);
+    --accent-border: rgba(60, 52, 137, 0.35);
+    --shell-bg: #ffffff;
+    --shell-sidebar-bg: #f3f1fb;
+    --shell-input-bg: #f5f4fb;
+    --shell-menu-bg: #ffffff;
+    --shell-border: #e3e0f3;
+    --shell-hover-bg: #ece9fb;
+    --shell-text: #26215c;
+    --shell-muted: #6b6480;
+
+    color-scheme: light;
+  }
 }
 
 body {
