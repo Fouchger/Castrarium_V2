@@ -10,7 +10,12 @@
      dark-first admin UI rather than a marketing page. */
   --shell-bg: #1a1830;
   --shell-sidebar-bg: #221f3d;
-  --shell-topbar-bg: rgba(26, 24, 48, 0.92);
+  /* Solid brand purple (not the lighter --accent used for highlights/links)
+     so the header and each page's PageToolbar read as distinct bars, like
+     the solid-colored header the source *arr apps use - confirmed against
+     a live Sonarr instance, whose header and toolbar share one solid blue. */
+  --shell-chrome-bg: #3c3489;
+  --shell-topbar-bg: var(--shell-chrome-bg);
   --shell-input-bg: #15132a;
   --shell-menu-bg: #221f3d;
   --shell-border: #342f5c;

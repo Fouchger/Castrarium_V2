@@ -5,7 +5,7 @@
   gap: 4px;
   min-height: var(--shell-toolbar-height);
   padding-inline: 16px;
-  background: var(--accent);
+  background: var(--shell-chrome-bg);
   color: var(--shell-on-accent);
   border-bottom: 1px solid var(--shell-border);
 }
