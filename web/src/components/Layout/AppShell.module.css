@@ -1,0 +1,19 @@
+.shell {
+  min-height: 100vh;
+  background: var(--shell-bg);
+  color: var(--shell-text);
+}
+
+.main {
+  padding-top: calc(var(--shell-topbar-height) + 24px);
+  padding-inline: 24px;
+  padding-bottom: 24px;
+  box-sizing: border-box;
+  min-height: 100vh;
+}
+
+@media (min-width: 1024px) {
+  .main {
+    margin-left: var(--shell-sidebar-width);
+  }
+}
