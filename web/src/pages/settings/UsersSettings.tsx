@@ -1,5 +1,5 @@
 import PageStub from '../../components/PageStub';
 
 export default function UsersSettings() {
-  return <PageStub title="Users" />;
+  return <PageStub scope="Settings" title="Users" />;
 }

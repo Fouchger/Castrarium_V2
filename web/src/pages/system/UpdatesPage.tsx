@@ -1,5 +1,5 @@
 import PageStub from '../../components/PageStub';
 
 export default function UpdatesPage() {
-  return <PageStub title="Updates" />;
+  return <PageStub scope="System" title="Updates" />;
 }

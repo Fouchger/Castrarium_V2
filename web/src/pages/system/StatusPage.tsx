@@ -1,6 +1,6 @@
-// Demonstrates PageToolbar for a real Phase 2 page (wiki rule 3: list/
-// toolbar conventions are per-page, not shell chrome). Full Status content
-// ships in issue #35; this just proves the toolbar wiring.
+// Demonstrates PageToolbar + PageHeading for a real Phase 2 page (wiki
+// rule 3: list/toolbar conventions are per-page, not shell chrome). Full
+// Status content ships in issue #35; this just proves the wiring.
 import PageToolbar from '../../components/Layout/PageToolbar';
 import PageToolbarButton from '../../components/Layout/PageToolbarButton';
 import { RefreshIcon } from '../../components/Layout/icons';
@@ -12,7 +12,7 @@ export default function StatusPage() {
       <PageToolbar>
         <PageToolbarButton label="Refresh" icon={RefreshIcon} />
       </PageToolbar>
-      <PageStub title="Status" />
+      <PageStub scope="System" title="Status" />
     </div>
   );
 }

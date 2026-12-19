@@ -1,5 +1,5 @@
 import PageStub from '../../components/PageStub';
 
 export default function BackupPage() {
-  return <PageStub title="Backup" />;
+  return <PageStub scope="System" title="Backup" />;
 }

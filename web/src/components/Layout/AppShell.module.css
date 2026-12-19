@@ -5,8 +5,7 @@
 }
 
 .main {
-  padding-top: calc(var(--shell-topbar-height) + 24px);
-  padding-inline: 24px;
+  padding-top: var(--shell-topbar-height);
   padding-bottom: 24px;
   box-sizing: border-box;
   min-height: 100vh;

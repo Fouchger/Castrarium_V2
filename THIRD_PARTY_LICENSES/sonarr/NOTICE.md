@@ -27,3 +27,4 @@ When code is ported or closely translated from this project:
 | 2026-12-20 | `web/src/components/Layout/PageToolbarSeparator.tsx` | `frontend/src/Components/Page/Toolbar/PageToolbarSeparator.tsx` | Direct translation. |
 | 2026-12-20 | `web/src/components/Layout/PageToolbarSpacer.tsx` | `frontend/src/Components/Page/Toolbar/PageToolbarSpacer.tsx` | Direct translation. |
 | 2026-12-20 | `web/src/components/Layout/Sidebar.tsx` | `frontend/src/Components/Page/Sidebar/PageSidebar.tsx` | Expand-a-link's-children-in-place-when-active behavior (Settings/System subsections), confirmed against a live Sonarr instance. |
+| 2026-12-20 | `web/src/components/Layout/PageHeading.tsx` | `frontend/src/Components/Page/PageHeading.tsx` | Small "Scope · Title" heading line (not a large `<h1>`), confirmed against a live Sonarr instance's "Activity · Queue" heading. Dropped the `meta` array prop (no page needs it yet). |
