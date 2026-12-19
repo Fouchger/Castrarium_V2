@@ -41,9 +41,12 @@ Every issue's `Status` field should reflect its actual state:
 | **In Progress** | A worktree/branch exists for it; it's actively being worked. |
 | **In Review** | A PR into `dev` is open for it. |
 | **Done** | Merged; the issue is closed with a linked commit. |
+| **Blocked** | Can't start yet — waiting on a dependency, e.g. another phase. |
 
 Move an issue to **In Progress** when its worktree/branch is created, to **In Review** when its
-PR opens, and to **Done** only once that PR is merged and the issue is closed.
+PR opens, and to **Done** only once that PR is merged and the issue is closed. Move an issue to
+**Blocked** (and add the `blocked` label, with a comment explaining the dependency) when it can't
+be started yet; move it back to **Backlog** or **Ready** once that dependency is resolved.
 
 ### Phase and ID
 
