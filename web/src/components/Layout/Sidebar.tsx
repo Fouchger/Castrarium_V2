@@ -1,10 +1,13 @@
 // Nav link list/grouping structure ported from Seerr's
-// src/components/Layout/Sidebar/index.tsx (MIT) and adapted for Castrarium's
-// unified shell (wiki: UI-UX-and-Functionality-Rules rule 2) - a single
-// domain-specific group at top (empty until a domain phase lands one) plus
-// the shared, app-wide Activity/Settings/System groups below, rather than
-// one flat link list.
-import { NavLink } from 'react-router-dom';
+// src/components/Layout/Sidebar/index.tsx (MIT), with the expand-children-
+// in-place behavior ported from Sonarr's
+// frontend/src/Components/Page/Sidebar/PageSidebar.tsx (GPL-3.0): a parent
+// link's subsections render as indented links directly beneath it once
+// that section is active, rather than as a tab bar at the top of the page
+// (confirmed against a live Sonarr instance - subpages belong in the
+// left-hand column). Adapted for Castrarium's unified shell (wiki:
+// UI-UX-and-Functionality-Rules rule 2).
+import { NavLink, useLocation } from 'react-router-dom';
 import {
   ActivityIcon,
   HomeIcon,
@@ -13,11 +16,17 @@ import {
 } from './icons';
 import styles from './Sidebar.module.css';
 
+interface SidebarChildLink {
+  to: string;
+  label: string;
+}
+
 interface SidebarLink {
   to: string;
   label: string;
   icon: (props: { className?: string }) => React.ReactElement;
   disabled?: boolean;
+  children?: SidebarChildLink[];
 }
 
 interface SidebarGroup {
@@ -41,14 +50,44 @@ const groups: SidebarGroup[] = [
 
 const bottomGroups: SidebarGroup[] = [
   {
-    links: [{ to: '/settings', label: 'Settings', icon: SettingsIcon }],
+    links: [
+      {
+        to: '/settings',
+        label: 'Settings',
+        icon: SettingsIcon,
+        children: [
+          { to: '/settings/general', label: 'General' },
+          { to: '/settings/users', label: 'Users' },
+          { to: '/settings/notifications', label: 'Notifications' },
+          { to: '/settings/media-servers', label: 'Media Servers' },
+          { to: '/settings/about', label: 'About' },
+        ],
+      },
+    ],
   },
   {
-    links: [{ to: '/system', label: 'System', icon: SystemIcon }],
+    links: [
+      {
+        to: '/system',
+        label: 'System',
+        icon: SystemIcon,
+        children: [
+          { to: '/system/status', label: 'Status' },
+          { to: '/system/tasks', label: 'Tasks' },
+          { to: '/system/backup', label: 'Backup' },
+          { to: '/system/updates', label: 'Updates' },
+          { to: '/system/events', label: 'Events' },
+          { to: '/system/logs', label: 'Logs' },
+        ],
+      },
+    ],
   },
 ];
 
-function SidebarLinkItem({ to, label, icon: LinkIcon, disabled }: SidebarLink) {
+function SidebarLinkItem({ to, label, icon: LinkIcon, disabled, children }: SidebarLink) {
+  const { pathname } = useLocation();
+  const isActiveParent = pathname.startsWith(to);
+
   if (disabled) {
     return (
       <span className={`${styles.link} ${styles.linkDisabled}`} aria-disabled="true">
@@ -59,16 +98,33 @@ function SidebarLinkItem({ to, label, icon: LinkIcon, disabled }: SidebarLink) {
   }
 
   return (
-    <NavLink
-      to={to}
-      end={to === '/'}
-      className={({ isActive }) =>
-        `${styles.link} ${isActive ? styles.linkActive : ''}`
-      }
-    >
-      <LinkIcon className={styles.linkIcon} />
-      {label}
-    </NavLink>
+    <>
+      <NavLink
+        to={to}
+        end={to === '/'}
+        className={({ isActive }) =>
+          `${styles.link} ${isActive || isActiveParent ? styles.linkActive : ''}`
+        }
+      >
+        <LinkIcon className={styles.linkIcon} />
+        {label}
+      </NavLink>
+      {children && isActiveParent && (
+        <div className={styles.childLinks}>
+          {children.map((child) => (
+            <NavLink
+              key={child.to}
+              to={child.to}
+              className={({ isActive }) =>
+                `${styles.childLink} ${isActive ? styles.childLinkActive : ''}`
+              }
+            >
+              {child.label}
+            </NavLink>
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 

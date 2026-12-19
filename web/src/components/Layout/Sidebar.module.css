@@ -91,3 +91,32 @@
   height: 18px;
   flex-shrink: 0;
 }
+
+.childLinks {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 4px 18px;
+  padding-left: 16px;
+  border-left: 1px solid var(--shell-border);
+}
+
+.childLink {
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--shell-muted);
+  text-decoration: none;
+  transition: background-color 150ms ease;
+}
+
+.childLink:hover {
+  background: var(--shell-hover-bg);
+  color: var(--shell-text);
+}
+
+.childLinkActive {
+  color: var(--shell-text);
+  background: var(--shell-hover-bg);
+}
