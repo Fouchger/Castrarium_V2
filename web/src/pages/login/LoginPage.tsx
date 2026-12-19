@@ -6,23 +6,42 @@
 // > Media Servers (#29/#30) doesn't exist yet, so both Local and Plex are
 // always shown rather than toggled, and Jellyfin/Emby isn't shown at all
 // (its backend has nothing to connect to - see internal/api/auth.go).
-// Revisit once Settings is real. The backdrop image slideshow (TMDB
-// trending backdrops) isn't ported - no media catalog exists yet either.
-import { useState } from 'react';
+// Revisit once Settings is real. The backdrop (ImageFader of trending TMDB
+// backdrops, GET /api/v1/backdrops - a slice of Phase 3's Discover, #50,
+// pulled forward just for this) falls back to an abstract gradient when no
+// TMDB_API_KEY is configured, rather than erroring or faking content.
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import ImageFader from '../../components/Common/ImageFader';
 import logoMark from '../../assets/brand/logo-mark.svg';
 import LocalLoginForm from './LocalLoginForm';
 import PlexLoginButton from './PlexLoginButton';
 import styles from './LoginPage.module.css';
 
+const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p/original';
+
 export default function LoginPage() {
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
+  const [backdrops, setBackdrops] = useState<string[]>([]);
+
+  useEffect(() => {
+    fetch('/api/v1/backdrops', { credentials: 'include' })
+      .then((res) => (res.ok ? res.json() : []))
+      .then((paths: string[]) => setBackdrops(paths.map((path) => `${TMDB_IMAGE_BASE}${path}`)))
+      .catch(() => setBackdrops([]));
+  }, []);
 
   const handleSuccess = () => navigate('/');
 
   return (
     <div className={styles.page}>
+      {backdrops.length > 0 ? (
+        <ImageFader images={backdrops} />
+      ) : (
+        <div className={styles.backdrop} aria-hidden="true" />
+      )}
+
       <div className={styles.logoBlock}>
         <img src={logoMark} alt="" className={styles.logoMark} />
         <span className={styles.logoWordmark}>Castrarium</span>

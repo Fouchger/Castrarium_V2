@@ -16,6 +16,11 @@ type Config struct {
 	DatabaseURL       string
 	RedisAddr         string
 	WorkerConcurrency int
+	// TMDBAPIKey enables TMDB-backed features (currently just the Login
+	// page's backdrop images) when set. Get a free one at
+	// https://www.themoviedb.org/settings/api. Left empty, those features
+	// degrade gracefully rather than erroring.
+	TMDBAPIKey string
 }
 
 // Load reads Config from the environment, applying sane local-dev defaults
@@ -26,6 +31,7 @@ func Load() (Config, error) {
 		HTTPAddr:    getEnv("HTTP_ADDR", ":8080"),
 		DatabaseURL: getEnv("DATABASE_URL", "postgres://castrarium:castrarium@localhost:5432/castrarium?sslmode=disable"),
 		RedisAddr:   getEnv("REDIS_ADDR", "localhost:6379"),
+		TMDBAPIKey:  getEnv("TMDB_API_KEY", ""),
 	}
 
 	concurrency, err := strconv.Atoi(getEnv("WORKER_CONCURRENCY", "10"))

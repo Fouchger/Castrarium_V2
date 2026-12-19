@@ -11,6 +11,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/Fouchger/Castrarium/internal/auth"
+	"github.com/Fouchger/Castrarium/internal/tmdb"
 	"github.com/Fouchger/Castrarium/internal/user"
 )
 
@@ -20,15 +21,18 @@ type Server struct {
 	redis    *redis.Client
 	users    *user.Repository
 	sessions *auth.SessionStore
+	tmdb     *tmdb.Client
 }
 
-// New builds a Server and its router.
-func New(db *pgxpool.Pool, rdb *redis.Client) http.Handler {
+// New builds a Server and its router. tmdbAPIKey may be empty - TMDB-backed
+// endpoints degrade gracefully rather than erroring when it is.
+func New(db *pgxpool.Pool, rdb *redis.Client, tmdbAPIKey string) http.Handler {
 	s := &Server{
 		db:       db,
 		redis:    rdb,
 		users:    user.NewRepository(db),
 		sessions: auth.NewSessionStore(rdb),
+		tmdb:     tmdb.New(tmdbAPIKey),
 	}
 
 	r := chi.NewRouter()
@@ -40,6 +44,7 @@ func New(db *pgxpool.Pool, rdb *redis.Client) http.Handler {
 	r.Get("/healthz", s.handleHealthz)
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Get("/status", s.handleStatus)
+		r.Get("/backdrops", s.handleBackdrops)
 		s.mountAuth(r)
 		s.mountUsers(r)
 		s.mountSettings(r)

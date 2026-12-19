@@ -72,7 +72,7 @@ func main() {
 }
 
 func runAPI(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, rdb *redis.Client) {
-	handler := api.New(pool, rdb)
+	handler := api.New(pool, rdb, cfg.TMDBAPIKey)
 	srv := &http.Server{Addr: cfg.HTTPAddr, Handler: handler}
 
 	go func() {
