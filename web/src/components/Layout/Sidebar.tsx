@@ -86,7 +86,10 @@ const bottomGroups: SidebarGroup[] = [
 
 function SidebarLinkItem({ to, label, icon: LinkIcon, disabled, children }: SidebarLink) {
   const { pathname } = useLocation();
-  const isActiveParent = pathname.startsWith(to);
+  // Only a link with children (Settings/System) can be an "active parent" -
+  // every path starts with "/", so this must never apply to the Dashboard
+  // link or it would always read as active.
+  const isActiveParent = !!children && pathname.startsWith(to);
 
   if (disabled) {
     return (
