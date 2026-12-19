@@ -28,12 +28,34 @@ host and the Proxmox LXC prod host are plain Linux, so the layout is identical o
 never goes in git. Run `scripts/backup.sh` from the repo root on either host to snapshot
 Postgres, Redis, and `appdata/` into a timestamped folder under `appbackup/`.
 
-## Development
+## Production / stable
 
-Everything runs in Docker:
+`docker-compose.yml` (the plain, unsuffixed name) is the production stack: built images,
+including the frontend's nginx-served production build (`web/nginx.conf` handles SPA routing and
+proxies `/api` to the backend), served on `:6969` — Castrarium's own port, alongside the API
+at `:8080`. This is what `deploy/docker/install.sh` deploys to a real host, and it's also what to
+run locally as a stable instance tracking `main` — never anything still in review on `dev`.
 
 ```powershell
-docker compose up --build
+docker compose up -d --build
+```
+
+To upgrade an existing deployment to the latest `main`:
+
+```powershell
+scripts/deploy.sh
+```
+
+(Refuses to run from a dirty working tree or a branch other than `main`. A real host deployed via
+`install.sh` has an equivalent "update" option in its own menu.)
+
+## Development
+
+For active local development with hot-reload, use `docker-compose.dev-loop.yml` — the frontend
+runs the Vite dev server with the source bind-mounted, so edits apply immediately:
+
+```powershell
+docker compose -f docker-compose.dev-loop.yml up --build
 ```
 
 This starts Postgres, Redis, the API (`:8080`), a scalable worker pool, and the frontend dev
@@ -42,8 +64,27 @@ server (`:5173`, proxying to the API).
 Scale workers:
 
 ```powershell
-docker compose up --scale worker=4 -d
+docker compose -f docker-compose.dev-loop.yml up --scale worker=4 -d
 ```
+
+### Dev test stack
+
+For a persistent, always-up instance tracking unreleased `dev` work (rather than hot-reloading
+whatever you're actively editing), use `docker-compose.dev.yml` — same production-style build as
+the stack above, on its own ports (`:8077` web / `:8078` api) and named volumes so it can run
+alongside both the production stack and the hot-reload loop without colliding:
+
+```powershell
+docker compose -f docker-compose.dev.yml up -d --build
+```
+
+```powershell
+scripts/deploy-dev.sh   # pulls latest dev, rebuilds, restarts
+```
+
+Run this from its own checkout, checked out on `dev` — not the checkout you use for
+feature-branch work, and not the one running the production stack. See the wiki's Deployment page
+for why.
 
 ### Without Docker
 

@@ -1,3 +1,15 @@
+# The production stack: built images (the frontend's nginx-served
+# production build, with SPA fallback and an /api reverse proxy - see
+# web/nginx.conf), deployed to a real host via deploy/docker/install.sh or
+# scripts/deploy.sh, or run locally as the "stable" instance tracking
+# main. Persistent data lives in ./appdata (see scripts/backup.sh and the
+# wiki's Deployment page), not a named volume.
+#
+# For active local development with hot-reload, use
+# docker-compose.dev-loop.yml instead. For a persistent instance tracking
+# dev (unreleased work), use docker-compose.dev.yml.
+name: castrarium
+
 services:
   postgres:
     container_name: castrarium-postgres
@@ -68,14 +80,9 @@ services:
     container_name: castrarium-web
     build:
       context: ./web
-      target: dev
+      target: production
     restart: unless-stopped
-    environment:
-      VITE_API_URL: http://localhost:8080
     ports:
-      - "5173:5173"
-    volumes:
-      - ./web:/app
-      - /app/node_modules
+      - "6969:80"
     depends_on:
       - api
