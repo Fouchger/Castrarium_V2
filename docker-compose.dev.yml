@@ -1,13 +1,15 @@
-# Persistent, production-style stack for manually testing Castrarium as
-# Phase 2+ work lands on dev - built images (not the bind-mounted dev
-# frontend in docker-compose.yml), named volumes isolated from dev's
-# appdata/, and fixed ports chosen to avoid colliding with both the dev
-# stack and common *arr defaults (Sonarr 8989, Radarr 7878, Lidarr 8686,
+# Persistent, production-style stack tracking the dev branch - for
+# manually testing in-progress, unreleased work as Phase 2+ features land.
+# Built images (not the bind-mounted dev frontend in docker-compose.yml),
+# named volumes of its own, and fixed ports chosen to avoid colliding with
+# the plain dev-loop stack, the stable stack (docker-compose.stable.yml),
+# and common *arr defaults (Sonarr 8989, Radarr 7878, Lidarr 8686,
 # Prowlarr 9696, Bazarr 6767, qBittorrent 8080).
 #
-# Bring up / upgrade with scripts/staging-deploy.sh, or manually:
-#   docker compose -f docker-compose.staging.yml up -d --build
-name: castrarium-staging
+# Bring up / upgrade with scripts/deploy-dev.sh (pulls dev first), or
+# manually:
+#   docker compose -f docker-compose.dev.yml up -d --build
+name: castrarium-dev
 
 services:
   postgres:
@@ -18,7 +20,7 @@ services:
       POSTGRES_PASSWORD: castrarium
       POSTGRES_DB: castrarium
     volumes:
-      - staging_postgres:/var/lib/postgresql
+      - dev_postgres:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U castrarium"]
       interval: 5s
@@ -29,7 +31,7 @@ services:
     image: redis:latest
     restart: unless-stopped
     volumes:
-      - staging_redis:/data
+      - dev_redis:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -77,5 +79,5 @@ services:
       - api
 
 volumes:
-  staging_postgres:
-  staging_redis:
+  dev_postgres:
+  dev_redis:

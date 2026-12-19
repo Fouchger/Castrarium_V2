@@ -1,0 +1,84 @@
+# Persistent, production-style stack tracking main - the last released
+# version, never anything still in review on dev. Same shape as
+# docker-compose.dev.yml (built images, its own named volumes), on
+# different ports so both can run side by side: :8087 (web) and :8088
+# (api), vs. the dev stack's :8077/:8078.
+#
+# Bring up / upgrade with scripts/deploy-stable.sh (pulls main first), or
+# manually:
+#   docker compose -f docker-compose.stable.yml up -d --build
+#
+# main only moves forward via a deliberate release (see CONTRIBUTING.md),
+# so this stack never runs untested dev work.
+name: castrarium-stable
+
+services:
+  postgres:
+    image: postgres:latest
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: castrarium
+      POSTGRES_PASSWORD: castrarium
+      POSTGRES_DB: castrarium
+    volumes:
+      - stable_postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U castrarium"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:latest
+    restart: unless-stopped
+    volumes:
+      - stable_redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    restart: unless-stopped
+    command: ["-role=api"]
+    environment:
+      HTTP_ADDR: ":8080"
+      DATABASE_URL: postgres://castrarium:castrarium@postgres:5432/castrarium?sslmode=disable
+      REDIS_ADDR: redis:6379
+    ports:
+      - "8088:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build: .
+    restart: unless-stopped
+    command: ["-role=worker"]
+    environment:
+      DATABASE_URL: postgres://castrarium:castrarium@postgres:5432/castrarium?sslmode=disable
+      REDIS_ADDR: redis:6379
+      WORKER_CONCURRENCY: "10"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ./web
+      target: production
+    restart: unless-stopped
+    ports:
+      - "8087:80"
+    depends_on:
+      - api
+
+volumes:
+  stable_postgres:
+  stable_redis:

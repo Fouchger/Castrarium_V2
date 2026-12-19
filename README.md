@@ -45,24 +45,32 @@ Scale workers:
 docker compose up --scale worker=4 -d
 ```
 
-## Staging
+## Persistent test stacks
 
-A separate, persistent stack (`docker-compose.staging.yml`) for manually testing merged `dev`
-work in a browser, rather than the throwaway dev loop above — built images (production frontend
-build served by nginx, not the dev server), its own named volumes, on ports `:8077` (web) and
-`:8078` (api) so it can run alongside the dev stack without clashing:
+Two separate, long-running stacks for manually testing in a browser, rather than the throwaway
+dev loop above — built images (production frontend build served by nginx, not the dev server),
+each with its own named volumes:
+
+| Stack | Compose file | Tracks | Upgrade script | Ports (web / api) |
+|---|---|---|---|---|
+| Dev | `docker-compose.dev.yml` | `dev` branch | `scripts/deploy-dev.sh` | `:8077` / `:8078` |
+| Stable | `docker-compose.stable.yml` | `main` branch | `scripts/deploy-stable.sh` | `:8087` / `:8088` |
+
+Each tracks exactly one branch, so the stable stack can never end up running untested `dev` work
+and vice versa. Run each from its **own** checkout of the repo — one checked out on `dev`, the
+other on `main` — not from the checkout you use for feature-branch work, since a checkout can
+only have one branch checked out at a time and these need to upgrade independently. See the
+wiki's Deployment page for the suggested directory layout.
+
+Bring either up for the first time with (from the right checkout):
 
 ```powershell
-docker compose -f docker-compose.staging.yml up -d --build
+docker compose -f docker-compose.dev.yml up -d --build      # or docker-compose.stable.yml
 ```
 
-To upgrade it to the latest `dev` as development progresses:
-
-```powershell
-scripts/staging-deploy.sh
-```
-
-(Refuses to run from a dirty working tree or a branch other than `dev`.)
+From then on, `scripts/deploy-dev.sh` / `scripts/deploy-stable.sh` pull the latest commit on
+their branch, rebuild, and restart — refusing to run on a dirty working tree or the wrong branch,
+so neither script can deploy uncommitted or off-branch code.
 
 ### Without Docker
 
