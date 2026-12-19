@@ -16,13 +16,22 @@
 .brand {
   display: flex;
   align-items: center;
+  gap: 10px;
   flex-shrink: 0;
   width: calc(var(--shell-sidebar-width) - 16px);
+  text-decoration: none;
 }
 
 .logo {
   height: 32px;
-  width: auto;
+  width: 32px;
+}
+
+.brandName {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--shell-on-accent);
+  white-space: nowrap;
 }
 
 .searchWrap {
