@@ -83,6 +83,6 @@ services:
       target: production
     restart: unless-stopped
     ports:
-      - "80:80"
+      - "6969:80"
     depends_on:
       - api

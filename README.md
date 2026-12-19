@@ -32,9 +32,9 @@ Postgres, Redis, and `appdata/` into a timestamped folder under `appbackup/`.
 
 `docker-compose.yml` (the plain, unsuffixed name) is the production stack: built images,
 including the frontend's nginx-served production build (`web/nginx.conf` handles SPA routing and
-proxies `/api` to the backend). This is what `deploy/docker/install.sh` deploys to a real host,
-and it's also what to run locally as a stable instance tracking `main` — never anything still in
-review on `dev`.
+proxies `/api` to the backend), served on `:6969` — Castrarium's own port, alongside the API
+at `:8080`. This is what `deploy/docker/install.sh` deploys to a real host, and it's also what to
+run locally as a stable instance tracking `main` — never anything still in review on `dev`.
 
 ```powershell
 docker compose up -d --build
