@@ -77,6 +77,14 @@ never copies their source.
   or more worker containers, and the frontend dev/build container. Use the latest stable image
   / tool versions unless a specific version is requested.
 
+## UI/UX & functionality
+
+The rules governing how every ported page/feature must look and behave — 100% source parity
+by default, the unified app shell, Settings/System/Activity unification, and the purple brand
+identity — live on the wiki, not here, so there's one place to maintain them:
+[UI/UX & Functionality Rules](https://github.com/Fouchger/Castrarium/wiki/UI-UX-and-Functionality-Rules).
+Read it before building or reviewing any UI work.
+
 ## Versioning
 
 No versioning policy has been set for this restart yet — don't assume semver conventions from
