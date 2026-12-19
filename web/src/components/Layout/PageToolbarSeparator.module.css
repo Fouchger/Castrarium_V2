@@ -1,0 +1,6 @@
+.separator {
+  width: 1px;
+  height: 24px;
+  margin-inline: 4px;
+  background: rgba(255, 255, 255, 0.3);
+}

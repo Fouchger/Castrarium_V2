@@ -14,7 +14,7 @@ Direct GPL-3.0 -> GPL-3.0, no compatibility concerns.
 
 ## What's been ported
 
-Nothing yet. When code is ported or closely translated from this project:
+When code is ported or closely translated from this project:
 
 1. Add a header comment in the affected file naming this project, the specific upstream file(s)
    it's based on, and this license.
@@ -22,4 +22,7 @@ Nothing yet. When code is ported or closely translated from this project:
 
 | Date | Castrarium file(s) | Upstream source | Notes |
 |---|---|---|---|
-| — | — | — | — |
+| 2026-12-20 | `web/src/components/Layout/PageToolbar.tsx` | `frontend/src/Components/Page/Toolbar/PageToolbar.tsx` | Simplified: no overflow-into-"more"-menu behavior yet (no page has enough buttons to need it). |
+| 2026-12-20 | `web/src/components/Layout/PageToolbarButton.tsx` | `frontend/src/Components/Page/Toolbar/PageToolbarButton.tsx` | Icon prop takes a component (this repo's own `icons.tsx`) instead of Sonarr's FontAwesome icon-name registry. |
+| 2026-12-20 | `web/src/components/Layout/PageToolbarSeparator.tsx` | `frontend/src/Components/Page/Toolbar/PageToolbarSeparator.tsx` | Direct translation. |
+| 2026-12-20 | `web/src/components/Layout/PageToolbarSpacer.tsx` | `frontend/src/Components/Page/Toolbar/PageToolbarSpacer.tsx` | Direct translation. |
