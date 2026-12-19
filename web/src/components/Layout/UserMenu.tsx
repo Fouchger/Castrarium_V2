@@ -1,10 +1,11 @@
 // Dropdown structure ported from Seerr's
 // src/components/Layout/UserDropdown/index.tsx (MIT): avatar button that
-// opens a menu with Profile/Settings/Sign out. Auth isn't wired up yet
-// (Phase 2 issues #15/#16), so this renders a static placeholder user and a
-// non-functional sign-out until the Login & Media Server Auth backend lands.
+// opens a menu with Profile/Settings/Sign out. Sign out now calls the real
+// /api/v1/auth/logout (issue #16); this still renders a placeholder avatar
+// since there's no "current user" fetch wired into the shell yet (that
+// lands with Profile, issue #21/#22).
 import { useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import useClickOutside from '../../hooks/useClickOutside';
 import { UserIcon } from './icons';
 import styles from './UserMenu.module.css';
@@ -12,7 +13,14 @@ import styles from './UserMenu.module.css';
 export default function UserMenu() {
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const navigate = useNavigate();
   useClickOutside(menuRef, () => setOpen(false));
+
+  const handleSignOut = async () => {
+    await fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'include' });
+    setOpen(false);
+    navigate('/login');
+  };
 
   return (
     <div className={styles.wrap} ref={menuRef}>
@@ -34,7 +42,7 @@ export default function UserMenu() {
           <Link to="/settings" className={styles.menuItem} role="menuitem" onClick={() => setOpen(false)}>
             Settings
           </Link>
-          <button type="button" className={styles.menuItem} role="menuitem" disabled>
+          <button type="button" className={styles.menuItem} role="menuitem" onClick={handleSignOut}>
             Sign Out
           </button>
         </div>

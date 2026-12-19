@@ -1,0 +1,83 @@
+.page {
+  position: relative;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 56px 16px;
+  box-sizing: border-box;
+  background: var(--shell-bg);
+}
+
+/* Large stacked logo (icon above wordmark), matching Seerr's
+   logo_stacked.svg at h-48 - not a small corner icon. */
+.logoBlock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-top: 40px;
+}
+
+.logoMark {
+  width: 128px;
+  height: 128px;
+}
+
+.logoWordmark {
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--shell-text);
+  letter-spacing: -0.01em;
+}
+
+/* Frosted-glass card over the page background, like Seerr's
+   bg-gray-800/50 + backdrop-blur(5px) - not an opaque bordered panel. */
+.card {
+  width: 100%;
+  max-width: 448px;
+  margin-top: 32px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--shell-sidebar-bg) 65%, transparent);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+}
+
+.errorBanner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 16px 16px 0;
+  padding: 16px;
+  border-radius: 8px;
+  background: #dc2626;
+  color: #fecaca;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.errorIcon {
+  flex-shrink: 0;
+}
+
+.cardContent {
+  padding: 32px 40px;
+}
+
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0;
+  color: var(--shell-muted);
+  font-size: 13px;
+}
+
+.divider::before,
+.divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--shell-border);
+}

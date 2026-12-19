@@ -9,17 +9,27 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
+
+	"github.com/Fouchger/Castrarium/internal/auth"
+	"github.com/Fouchger/Castrarium/internal/user"
 )
 
 // Server bundles the dependencies HTTP handlers need.
 type Server struct {
-	db    *pgxpool.Pool
-	redis *redis.Client
+	db       *pgxpool.Pool
+	redis    *redis.Client
+	users    *user.Repository
+	sessions *auth.SessionStore
 }
 
 // New builds a Server and its router.
 func New(db *pgxpool.Pool, rdb *redis.Client) http.Handler {
-	s := &Server{db: db, redis: rdb}
+	s := &Server{
+		db:       db,
+		redis:    rdb,
+		users:    user.NewRepository(db),
+		sessions: auth.NewSessionStore(rdb),
+	}
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)

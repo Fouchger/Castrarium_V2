@@ -5,6 +5,7 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import AppShell from '../components/Layout/AppShell';
 import LoginPage from '../pages/login/LoginPage';
+import PlexLoadingPage from '../pages/login/PlexLoadingPage';
 import SetupPage from '../pages/setup/SetupPage';
 import DashboardPage from '../pages/dashboard/DashboardPage';
 import ProfilePage from '../pages/profile/ProfilePage';
@@ -25,6 +26,7 @@ import LogsPage from '../pages/system/LogsPage';
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
+  { path: '/login/plex/loading', element: <PlexLoadingPage /> },
   { path: '/setup', element: <SetupPage /> },
   { path: '/resetpassword', element: <ResetPasswordPage /> },
   { path: '/resetpassword/:guid', element: <ResetPasswordPage /> },
