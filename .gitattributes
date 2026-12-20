@@ -1,0 +1,12 @@
+# Force LF line endings for anything that gets executed as a script,
+# regardless of a contributor's local core.autocrlf setting (Windows
+# defaults to true, which silently corrupts shell scripts with CRLF -
+# that's what broke scripts/deploy-dev.sh under WSL/Linux bash).
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.dockerfile text eol=lf
+
+# Let git decide text-vs-binary for everything else, but still normalize
+# line endings to LF in the repository itself; each contributor's checkout
+# still renders in their platform's native line endings as usual.
+* text=auto
