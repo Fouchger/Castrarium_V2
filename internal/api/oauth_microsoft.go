@@ -60,22 +60,25 @@ type pkceEntry struct {
 	createdAt    time.Time
 }
 
-// microsoftOAuthState is a process-local map of in-flight PKCE
-// code_verifiers keyed by the `state` value handed to Microsoft - a
-// sync.Mutex-guarded map is enough here (unlike auth.SessionStore, which
-// is Redis-backed): entries are single-use, live for one browser
-// round-trip, and don't need to survive a restart or be visible to other
-// worker processes, since only the api role serves this callback.
-type microsoftOAuthState struct {
+// oauthPKCEState is a process-local map of in-flight PKCE code_verifiers
+// keyed by the `state` value handed to the provider - a sync.Mutex-guarded
+// map is enough here (unlike auth.SessionStore, which is Redis-backed):
+// entries are single-use, live for one browser round-trip, and don't need
+// to survive a restart or be visible to other worker processes, since only
+// the api role serves these callbacks. One instance per provider (see
+// Server.microsoftOAuth/googleOAuth) - renamed from microsoftOAuthState
+// when Google OAuth2 (#235) was added, since the type itself was never
+// Microsoft-specific.
+type oauthPKCEState struct {
 	mu      sync.Mutex
 	entries map[string]pkceEntry
 }
 
-func newMicrosoftOAuthState() *microsoftOAuthState {
-	return &microsoftOAuthState{entries: map[string]pkceEntry{}}
+func newOAuthPKCEState() *oauthPKCEState {
+	return &oauthPKCEState{entries: map[string]pkceEntry{}}
 }
 
-func (m *microsoftOAuthState) put(state, codeVerifier string) {
+func (m *oauthPKCEState) put(state, codeVerifier string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.evictLocked()
@@ -84,7 +87,7 @@ func (m *microsoftOAuthState) put(state, codeVerifier string) {
 
 // take returns and deletes the code_verifier for state - single-use, same
 // as the authorization code itself.
-func (m *microsoftOAuthState) take(state string) (string, bool) {
+func (m *oauthPKCEState) take(state string) (string, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.evictLocked()
@@ -95,7 +98,7 @@ func (m *microsoftOAuthState) take(state string) (string, bool) {
 	return entry.codeVerifier, ok
 }
 
-func (m *microsoftOAuthState) evictLocked() {
+func (m *oauthPKCEState) evictLocked() {
 	cutoff := time.Now().Add(-pkceEntryTTL)
 	for k, v := range m.entries {
 		if v.createdAt.Before(cutoff) {
@@ -299,27 +302,27 @@ func (s *Server) handleMicrosoftOAuthCallback(w http.ResponseWriter, r *http.Req
 		if desc == "" {
 			desc = errCode
 		}
-		writeOAuthErrorPage(w, "Microsoft sign-in failed: "+desc)
+		writeOAuthErrorPage(w, "Microsoft", "Microsoft sign-in failed: "+desc)
 		return
 	}
 
 	state := q.Get("state")
 	code := q.Get("code")
 	if state == "" || code == "" {
-		writeOAuthErrorPage(w, "Missing sign-in information from Microsoft. Please try connecting your Microsoft account again.")
+		writeOAuthErrorPage(w, "Microsoft", "Missing sign-in information from Microsoft. Please try connecting your Microsoft account again.")
 		return
 	}
 
 	verifier, ok := s.microsoftOAuth.take(state)
 	if !ok {
-		writeOAuthErrorPage(w, "This sign-in attempt has expired or was already used. Please try connecting your Microsoft account again.")
+		writeOAuthErrorPage(w, "Microsoft", "This sign-in attempt has expired or was already used. Please try connecting your Microsoft account again.")
 		return
 	}
 
 	ctx := r.Context()
 	cfgRaw, err := s.settings.GetNotificationAgent(ctx, "email")
 	if err != nil {
-		writeOAuthErrorPage(w, "Unable to load Email settings.")
+		writeOAuthErrorPage(w, "Microsoft", "Unable to load Email settings.")
 		return
 	}
 	var cfg map[string]any
@@ -330,7 +333,7 @@ func (s *Server) handleMicrosoftOAuthCallback(w http.ResponseWriter, r *http.Req
 
 	clientID := strField(cfg, "oauthClientId")
 	if clientID == "" {
-		writeOAuthErrorPage(w, "The Microsoft OAuth Client ID was cleared before sign-in finished. Save the Client ID and try again.")
+		writeOAuthErrorPage(w, "Microsoft", "The Microsoft OAuth Client ID was cleared before sign-in finished. Save the Client ID and try again.")
 		return
 	}
 	tenant := microsoftTenantOrDefault(cfg)
@@ -345,7 +348,7 @@ func (s *Server) handleMicrosoftOAuthCallback(w http.ResponseWriter, r *http.Req
 
 	tok, err := exchangeMicrosoftToken(ctx, tenant, form)
 	if err != nil {
-		writeOAuthErrorPage(w, "Microsoft sign-in failed: "+err.Error())
+		writeOAuthErrorPage(w, "Microsoft", "Microsoft sign-in failed: "+err.Error())
 		return
 	}
 
@@ -358,15 +361,15 @@ func (s *Server) handleMicrosoftOAuthCallback(w http.ResponseWriter, r *http.Req
 
 	raw, err := json.Marshal(cfg)
 	if err != nil {
-		writeOAuthErrorPage(w, "Unable to save the connected Microsoft account.")
+		writeOAuthErrorPage(w, "Microsoft", "Unable to save the connected Microsoft account.")
 		return
 	}
 	if err := s.settings.SetNotificationAgent(ctx, "email", raw); err != nil {
-		writeOAuthErrorPage(w, "Unable to save the connected Microsoft account.")
+		writeOAuthErrorPage(w, "Microsoft", "Unable to save the connected Microsoft account.")
 		return
 	}
 
-	writeOAuthSuccessPage(w)
+	writeOAuthSuccessPage(w, "Microsoft", "microsoft")
 }
 
 // handleMicrosoftOAuthDisconnect clears the connected account's tokens
@@ -402,40 +405,44 @@ func (s *Server) handleMicrosoftOAuthDisconnect(w http.ResponseWriter, r *http.R
 	writeRawJSON(w, http.StatusOK, raw)
 }
 
-func writeOAuthErrorPage(w http.ResponseWriter, message string) {
+// writeOAuthErrorPage and writeOAuthSuccessPage are shared by every OAuth2
+// provider's callback (Microsoft, Google - #235) - providerLabel is the
+// human-facing name ("Microsoft"/"Google") and providerKey is the
+// postMessage discriminator microsoftOAuth.ts/googleOAuth.ts listen for.
+func writeOAuthErrorPage(w http.ResponseWriter, providerLabel, message string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	fmt.Fprintf(w, `<!DOCTYPE html>
 <html>
-<head><meta charset="utf-8"><title>Microsoft sign-in</title></head>
+<head><meta charset="utf-8"><title>%s sign-in</title></head>
 <body style="font-family: sans-serif; padding: 2rem; max-width: 32rem; margin: 0 auto; color: #1a1a1a;">
-<h2>Microsoft sign-in didn't complete</h2>
+<h2>%s sign-in didn't complete</h2>
 <p>%s</p>
 <p>You can close this window and try again.</p>
 </body>
-</html>`, html.EscapeString(message))
+</html>`, html.EscapeString(providerLabel), html.EscapeString(providerLabel), html.EscapeString(message))
 }
 
 // writeOAuthSuccessPage's script notifies the opener window (EmailTab.tsx,
-// via microsoftOAuth.ts) that the connect flow finished, then closes
-// itself. Falls back to plain text if there's no opener - e.g. the admin
-// navigated here directly rather than through the popup flow.
-func writeOAuthSuccessPage(w http.ResponseWriter) {
+// via microsoftOAuth.ts/googleOAuth.ts) that the connect flow finished,
+// then closes itself. Falls back to plain text if there's no opener - e.g.
+// the admin navigated here directly rather than through the popup flow.
+func writeOAuthSuccessPage(w http.ResponseWriter, providerLabel, providerKey string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
-	fmt.Fprint(w, `<!DOCTYPE html>
+	fmt.Fprintf(w, `<!DOCTYPE html>
 <html>
-<head><meta charset="utf-8"><title>Microsoft sign-in</title></head>
+<head><meta charset="utf-8"><title>%s sign-in</title></head>
 <body style="font-family: sans-serif; padding: 2rem; max-width: 32rem; margin: 0 auto; color: #1a1a1a;">
-<p>Microsoft account connected. You can close this window.</p>
+<p>%s account connected. You can close this window.</p>
 <script>
   if (window.opener) {
-    window.opener.postMessage({ type: 'castrarium-oauth-complete', provider: 'microsoft' }, window.location.origin);
+    window.opener.postMessage({ type: 'castrarium-oauth-complete', provider: '%s' }, window.location.origin);
     window.close();
   }
 </script>
 </body>
-</html>`)
+</html>`, html.EscapeString(providerLabel), html.EscapeString(providerLabel), providerKey)
 }
 
 // xoauth2Auth implements net/smtp's Auth interface for the XOAUTH2 SASL

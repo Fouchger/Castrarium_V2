@@ -224,12 +224,16 @@ func (s *Server) handleNotificationAgentTest(w http.ResponseWriter, r *http.Requ
 	case "webhook":
 		sendErr = sendWebhookTest(ctx, body, testSubject, testMessage)
 	case "email":
+		var refreshErr error
 		if strField(body, "authMethod") == "oauth2" {
-			if err := s.ensureEmailOAuthAccessToken(ctx, body); err != nil {
-				sendErr = err
+			if strField(body, "oauthProvider") == "google" {
+				refreshErr = s.ensureEmailGoogleAccessToken(ctx, body)
 			} else {
-				sendErr = sendEmailTest(ctx, body, testSubject, testMessage, u.Email)
+				refreshErr = s.ensureEmailOAuthAccessToken(ctx, body)
 			}
+		}
+		if refreshErr != nil {
+			sendErr = refreshErr
 		} else {
 			sendErr = sendEmailTest(ctx, body, testSubject, testMessage, u.Email)
 		}

@@ -12,23 +12,28 @@
 // available" is all three false. Wired that way rather than inventing a
 // fourth "encryption" string field.
 //
-// Authentication Method (issue #232, no Seerr equivalent - see
-// THIRD_PARTY_LICENSES/seerr/NOTICE.md): a new "Password" | "Microsoft
-// Account (OAuth2)" toggle above the SMTP Username/Password fields.
-// OAuth2 is Microsoft-only for now; Gmail OAuth2 is out of scope. The
-// Connect button drives microsoftOAuth.ts's popup flow against the
-// backend's PKCE authorization-code endpoints (internal/api/
-// oauth_microsoft.go) and is disabled until the saved config's
-// oauthClientId matches what's currently typed, since the backend's
-// /start endpoint reads the saved config, not the in-form value.
+// Authentication Method (issue #232/#235, no Seerr equivalent - see
+// THIRD_PARTY_LICENSES/seerr/NOTICE.md): a "Password" | "Microsoft Account
+// (OAuth2)" | "Google Account (OAuth2)" toggle above the SMTP Username/
+// Password fields. The Connect button drives emailOAuth.ts's popup flow
+// against the backend's PKCE authorization-code endpoints (internal/api/
+// oauth_microsoft.go, oauth_google.go) and is disabled until the saved
+// config's oauthClientId (and, for Google, oauthClientSecret) matches
+// what's currently typed, since the backend's /start endpoint reads the
+// saved config, not the in-form value. Google's flow needs a Client Secret
+// too - unlike Microsoft, Google's OAuth2 implementation requires one even
+// with PKCE (see oauth_google.go's header comment for why, confirmed
+// against Google's own documentation rather than assumed).
 import { useEffect, useState } from 'react';
 import SectionCard from '../../../components/Layout/SectionCard';
 import SettingsRow from '../../../components/Layout/SettingsRow';
-import { connectMicrosoftAccount } from '../../../lib/microsoftOAuth';
+import { connectOAuthAccount, type OAuthProvider } from '../../../lib/emailOAuth';
 import inputStyles from '../TmdbApiKeySetting.module.css';
 import AgentActions from './AgentActions';
 import SecretField from './SecretField';
 import { useNotificationAgent } from './useNotificationAgent';
+
+type AuthMethod = 'password' | 'oauth2';
 
 interface EmailConfig extends Record<string, unknown> {
   enabled: boolean;
@@ -43,11 +48,12 @@ interface EmailConfig extends Record<string, unknown> {
   ignoreTls: boolean;
   requireTls: boolean;
   allowSelfSigned: boolean;
-  authMethod: 'password' | 'oauth2';
+  authMethod: AuthMethod;
   authUser: string;
   authPass: string;
-  oauthProvider: 'microsoft';
+  oauthProvider: OAuthProvider;
   oauthClientId: string;
+  oauthClientSecret: string;
   oauthTenant: string;
   oauthAccount: string;
   oauthRefreshToken: string;
@@ -75,6 +81,7 @@ const defaults: EmailConfig = {
   authPass: '',
   oauthProvider: 'microsoft',
   oauthClientId: '',
+  oauthClientSecret: '',
   oauthTenant: 'common',
   oauthAccount: '',
   oauthRefreshToken: '',
@@ -112,6 +119,7 @@ export default function EmailTab() {
 
   const [appUrl, setAppUrl] = useState('');
   const [savedClientId, setSavedClientId] = useState<string | null>(null);
+  const [savedClientSecret, setSavedClientSecret] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [connectError, setConnectError] = useState<string | null>(null);
 
@@ -126,25 +134,31 @@ export default function EmailTab() {
   // button can be disabled until they match - the backend's /start
   // endpoint reads the saved Email config, not the current form value.
   useEffect(() => {
-    if (!loading) setSavedClientId(config.oauthClientId);
+    if (!loading) {
+      setSavedClientId(config.oauthClientId);
+      setSavedClientSecret(config.oauthClientSecret);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading]);
   useEffect(() => {
-    if (saveStatus === 'saved') setSavedClientId(config.oauthClientId);
+    if (saveStatus === 'saved') {
+      setSavedClientId(config.oauthClientId);
+      setSavedClientSecret(config.oauthClientSecret);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [saveStatus]);
 
   if (loading) return null;
 
   const redirectUri = appUrl
-    ? `${appUrl.replace(/\/+$/, '')}/api/v1/settings/notifications/email/oauth/microsoft/callback`
-    : '<this instance\'s own app URL>/api/v1/settings/notifications/email/oauth/microsoft/callback';
+    ? `${appUrl.replace(/\/+$/, '')}/api/v1/settings/notifications/email/oauth/${config.oauthProvider}/callback`
+    : `<this instance's own app URL>/api/v1/settings/notifications/email/oauth/${config.oauthProvider}/callback`;
 
   async function handleConnect() {
     setConnecting(true);
     setConnectError(null);
     try {
-      await connectMicrosoftAccount();
+      await connectOAuthAccount(config.oauthProvider);
     } catch (err) {
       setConnectError(err instanceof Error ? err.message : 'Unable to connect.');
       setConnecting(false);
@@ -165,7 +179,7 @@ export default function EmailTab() {
   }
 
   async function handleDisconnect() {
-    const res = await fetch('/api/v1/settings/notifications/email/oauth/microsoft/disconnect', {
+    const res = await fetch(`/api/v1/settings/notifications/email/oauth/${config.oauthProvider}/disconnect`, {
       method: 'POST',
       credentials: 'include',
     });
@@ -177,7 +191,13 @@ export default function EmailTab() {
     }
   }
 
-  const canConnect = config.oauthClientId.trim() !== '' && config.oauthClientId === savedClientId;
+  const canConnect =
+    config.oauthProvider === 'google'
+      ? config.oauthClientId.trim() !== '' &&
+        config.oauthClientSecret.trim() !== '' &&
+        config.oauthClientId === savedClientId &&
+        config.oauthClientSecret === savedClientSecret
+      : config.oauthClientId.trim() !== '' && config.oauthClientId === savedClientId;
 
   return (
     <SectionCard
@@ -212,7 +232,7 @@ export default function EmailTab() {
       <SettingsRow
         label="SMTP Host"
         description={
-          'Outlook.com/Office 365 (smtp-mail.outlook.com, smtp.office365.com) require OAuth2 "Modern Auth" for SMTP - use the Microsoft Account authentication method below instead of a username/password. Gmail/Google Workspace (smtp.gmail.com) works with an App Password.'
+          'Outlook.com/Office 365 (smtp-mail.outlook.com, smtp.office365.com) and Gmail/Google Workspace (smtp.gmail.com) both require OAuth2 for most modern accounts - use the Authentication Method below instead of a username/password. Gmail also still works with an App Password if OAuth2 is not set up.'
         }
       >
         <input className={inputStyles.input} value={config.smtpHost} onChange={(e) => setField('smtpHost', e.target.value)} />
@@ -248,17 +268,32 @@ export default function EmailTab() {
 
       <SettingsRow
         label="Authentication Method"
-        description="Outlook.com and Office 365/Microsoft 365 require Microsoft Account (OAuth2) - they reject username/password sign-in outright."
+        description="Outlook.com/Office 365/Microsoft 365 and Gmail/Google Workspace both require their own account sign-in (OAuth2) for most modern accounts - they reject plain username/password sign-in."
       >
         <select
           className={inputStyles.input}
           value={config.authMethod}
-          onChange={(e) => setField('authMethod', e.target.value as EmailConfig['authMethod'])}
+          onChange={(e) => setField('authMethod', e.target.value as AuthMethod)}
         >
           <option value="password">Password</option>
-          <option value="oauth2">Microsoft Account (OAuth2)</option>
+          <option value="oauth2">
+            {config.oauthProvider === 'google' ? 'Google Account (OAuth2)' : 'Microsoft Account (OAuth2)'}
+          </option>
         </select>
       </SettingsRow>
+
+      {config.authMethod === 'oauth2' && (
+        <SettingsRow label="Provider">
+          <select
+            className={inputStyles.input}
+            value={config.oauthProvider}
+            onChange={(e) => setField('oauthProvider', e.target.value as OAuthProvider)}
+          >
+            <option value="microsoft">Microsoft (Outlook.com / Office 365)</option>
+            <option value="google">Google (Gmail / Google Workspace)</option>
+          </select>
+        </SettingsRow>
+      )}
 
       {config.authMethod === 'password' ? (
         <>
@@ -267,6 +302,58 @@ export default function EmailTab() {
           </SettingsRow>
           <SettingsRow label="SMTP Password">
             <SecretField value={config.authPass} onChange={(v) => setField('authPass', v)} />
+          </SettingsRow>
+        </>
+      ) : config.oauthProvider === 'google' ? (
+        <>
+          <SettingsRow
+            label="Google OAuth Client ID"
+            description={
+              <>
+                Register a free OAuth client at{' '}
+                <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer">
+                  Google Cloud Console &gt; Credentials
+                </a>{' '}
+                - create a &quot;Web application&quot; OAuth client (not &quot;Desktop app&quot;, which only allows a
+                localhost redirect URI) with <code>{redirectUri}</code> added to its Authorized redirect URIs.
+              </>
+            }
+          >
+            <input
+              className={inputStyles.input}
+              value={config.oauthClientId}
+              onChange={(e) => setField('oauthClientId', e.target.value)}
+            />
+          </SettingsRow>
+          <SettingsRow
+            label="Google OAuth Client Secret"
+            description="Unlike Microsoft, Google's OAuth2 implementation requires a client secret even with PKCE - copy it from the same OAuth client in Google Cloud Console."
+          >
+            <SecretField value={config.oauthClientSecret} onChange={(v) => setField('oauthClientSecret', v)} />
+          </SettingsRow>
+          <SettingsRow label="Google Account">
+            {config.oauthAccount ? (
+              <div className={inputStyles.inputWrap}>
+                <span>Connected as {config.oauthAccount}</span>
+                <button type="button" className={inputStyles.save} onClick={handleDisconnect}>
+                  Disconnect
+                </button>
+              </div>
+            ) : (
+              <div className={inputStyles.inputWrap}>
+                <button
+                  type="button"
+                  className={inputStyles.save}
+                  onClick={handleConnect}
+                  disabled={!canConnect || connecting}
+                  title={canConnect ? undefined : 'Save Changes first'}
+                >
+                  {connecting ? 'Connecting…' : 'Connect Google Account'}
+                </button>
+                {!canConnect && <span className={inputStyles.status}>Save Changes first</span>}
+                {connectError && <span className={`${inputStyles.status} ${inputStyles.statusError}`}>{connectError}</span>}
+              </div>
+            )}
           </SettingsRow>
         </>
       ) : (
