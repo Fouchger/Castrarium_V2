@@ -236,7 +236,14 @@ export default function UsersSettings() {
                           </div>
                         )}
                         <div className={styles.userCellText}>
-                          <span className={styles.userCellName}>{u.displayName || u.plexUsername || u.email}</span>
+                          <button
+                            type="button"
+                            className={styles.userCellName}
+                            disabled={targetIsAdminLocked}
+                            onClick={() => setEditUser(u)}
+                          >
+                            {u.displayName || u.plexUsername || u.email}
+                          </button>
                           {(u.displayName || u.plexUsername) && (u.displayName || u.plexUsername) !== u.email && (
                             <span className={styles.userCellEmail}>{u.email}</span>
                           )}
