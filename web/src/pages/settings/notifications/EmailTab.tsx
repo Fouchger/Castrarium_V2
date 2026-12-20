@@ -11,8 +11,20 @@
 // "Use Implicit TLS" -> secure, and the default "Use STARTTLS if
 // available" is all three false. Wired that way rather than inventing a
 // fourth "encryption" string field.
+//
+// Authentication Method (issue #232, no Seerr equivalent - see
+// THIRD_PARTY_LICENSES/seerr/NOTICE.md): a new "Password" | "Microsoft
+// Account (OAuth2)" toggle above the SMTP Username/Password fields.
+// OAuth2 is Microsoft-only for now; Gmail OAuth2 is out of scope. The
+// Connect button drives microsoftOAuth.ts's popup flow against the
+// backend's PKCE authorization-code endpoints (internal/api/
+// oauth_microsoft.go) and is disabled until the saved config's
+// oauthClientId matches what's currently typed, since the backend's
+// /start endpoint reads the saved config, not the in-form value.
+import { useEffect, useState } from 'react';
 import SectionCard from '../../../components/Layout/SectionCard';
 import SettingsRow from '../../../components/Layout/SettingsRow';
+import { connectMicrosoftAccount } from '../../../lib/microsoftOAuth';
 import inputStyles from '../TmdbApiKeySetting.module.css';
 import AgentActions from './AgentActions';
 import SecretField from './SecretField';
@@ -31,8 +43,16 @@ interface EmailConfig extends Record<string, unknown> {
   ignoreTls: boolean;
   requireTls: boolean;
   allowSelfSigned: boolean;
+  authMethod: 'password' | 'oauth2';
   authUser: string;
   authPass: string;
+  oauthProvider: 'microsoft';
+  oauthClientId: string;
+  oauthTenant: string;
+  oauthAccount: string;
+  oauthRefreshToken: string;
+  oauthAccessToken: string;
+  oauthAccessTokenExpiresAt: string;
   pgpPrivateKey: string;
   pgpPassword: string;
 }
@@ -50,8 +70,16 @@ const defaults: EmailConfig = {
   ignoreTls: false,
   requireTls: false,
   allowSelfSigned: false,
+  authMethod: 'password',
   authUser: '',
   authPass: '',
+  oauthProvider: 'microsoft',
+  oauthClientId: '',
+  oauthTenant: 'common',
+  oauthAccount: '',
+  oauthRefreshToken: '',
+  oauthAccessToken: '',
+  oauthAccessTokenExpiresAt: '',
   pgpPrivateKey: '',
   pgpPassword: '',
 };
@@ -82,7 +110,74 @@ export default function EmailTab() {
   const { config, setField, loading, save, saveStatus, saveError, test, testStatus, testError } =
     useNotificationAgent<EmailConfig>('email', defaults);
 
+  const [appUrl, setAppUrl] = useState('');
+  const [savedClientId, setSavedClientId] = useState<string | null>(null);
+  const [connecting, setConnecting] = useState(false);
+  const [connectError, setConnectError] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch('/api/v1/settings/general', { credentials: 'include' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => setAppUrl(data?.appUrl ?? ''))
+      .catch(() => undefined);
+  }, []);
+
+  // Tracks what's actually SAVED (vs. typed-but-unsaved) so the Connect
+  // button can be disabled until they match - the backend's /start
+  // endpoint reads the saved Email config, not the current form value.
+  useEffect(() => {
+    if (!loading) setSavedClientId(config.oauthClientId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading]);
+  useEffect(() => {
+    if (saveStatus === 'saved') setSavedClientId(config.oauthClientId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saveStatus]);
+
   if (loading) return null;
+
+  const redirectUri = appUrl
+    ? `${appUrl.replace(/\/+$/, '')}/api/v1/settings/notifications/email/oauth/microsoft/callback`
+    : '<this instance\'s own app URL>/api/v1/settings/notifications/email/oauth/microsoft/callback';
+
+  async function handleConnect() {
+    setConnecting(true);
+    setConnectError(null);
+    try {
+      await connectMicrosoftAccount();
+    } catch (err) {
+      setConnectError(err instanceof Error ? err.message : 'Unable to connect.');
+      setConnecting(false);
+      return;
+    }
+    try {
+      const res = await fetch('/api/v1/settings/notifications/email', { credentials: 'include' });
+      if (res.ok) {
+        const data = await res.json();
+        setField('oauthAccount', data.oauthAccount ?? '');
+        setField('oauthRefreshToken', data.oauthRefreshToken ?? '');
+        setField('oauthAccessToken', data.oauthAccessToken ?? '');
+        setField('oauthAccessTokenExpiresAt', data.oauthAccessTokenExpiresAt ?? '');
+      }
+    } finally {
+      setConnecting(false);
+    }
+  }
+
+  async function handleDisconnect() {
+    const res = await fetch('/api/v1/settings/notifications/email/oauth/microsoft/disconnect', {
+      method: 'POST',
+      credentials: 'include',
+    });
+    if (res.ok) {
+      setField('oauthAccount', '');
+      setField('oauthRefreshToken', '');
+      setField('oauthAccessToken', '');
+      setField('oauthAccessTokenExpiresAt', '');
+    }
+  }
+
+  const canConnect = config.oauthClientId.trim() !== '' && config.oauthClientId === savedClientId;
 
   return (
     <SectionCard
@@ -117,7 +212,7 @@ export default function EmailTab() {
       <SettingsRow
         label="SMTP Host"
         description={
-          'Outlook.com/Office 365 (smtp-mail.outlook.com, smtp.office365.com) require OAuth2 "Modern Auth" for SMTP, which isn\'t supported here yet (#232) - username/password sign-in will fail. Gmail/Google Workspace (smtp.gmail.com) works with an App Password.'
+          'Outlook.com/Office 365 (smtp-mail.outlook.com, smtp.office365.com) require OAuth2 "Modern Auth" for SMTP - use the Microsoft Account authentication method below instead of a username/password. Gmail/Google Workspace (smtp.gmail.com) works with an App Password.'
         }
       >
         <input className={inputStyles.input} value={config.smtpHost} onChange={(e) => setField('smtpHost', e.target.value)} />
@@ -150,12 +245,84 @@ export default function EmailTab() {
       <SettingsRow label="Allow Self-Signed Certificates">
         <input type="checkbox" checked={config.allowSelfSigned} onChange={(e) => setField('allowSelfSigned', e.target.checked)} />
       </SettingsRow>
-      <SettingsRow label="SMTP Username">
-        <input className={inputStyles.input} value={config.authUser} onChange={(e) => setField('authUser', e.target.value)} />
+
+      <SettingsRow
+        label="Authentication Method"
+        description="Outlook.com and Office 365/Microsoft 365 require Microsoft Account (OAuth2) - they reject username/password sign-in outright."
+      >
+        <select
+          className={inputStyles.input}
+          value={config.authMethod}
+          onChange={(e) => setField('authMethod', e.target.value as EmailConfig['authMethod'])}
+        >
+          <option value="password">Password</option>
+          <option value="oauth2">Microsoft Account (OAuth2)</option>
+        </select>
       </SettingsRow>
-      <SettingsRow label="SMTP Password">
-        <SecretField value={config.authPass} onChange={(v) => setField('authPass', v)} />
-      </SettingsRow>
+
+      {config.authMethod === 'password' ? (
+        <>
+          <SettingsRow label="SMTP Username">
+            <input className={inputStyles.input} value={config.authUser} onChange={(e) => setField('authUser', e.target.value)} />
+          </SettingsRow>
+          <SettingsRow label="SMTP Password">
+            <SecretField value={config.authPass} onChange={(v) => setField('authPass', v)} />
+          </SettingsRow>
+        </>
+      ) : (
+        <>
+          <SettingsRow
+            label="Microsoft OAuth Client ID"
+            description={
+              <>
+                Register a free app at{' '}
+                <a href="https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noreferrer">
+                  Azure Portal &gt; App registrations
+                </a>{' '}
+                - set it as a public client with redirect URI <code>{redirectUri}</code>, enable &quot;Allow public client flows&quot;,
+                and add the SMTP.Send delegated permission under Office 365 Exchange Online. No client secret is needed.
+              </>
+            }
+          >
+            <input
+              className={inputStyles.input}
+              value={config.oauthClientId}
+              onChange={(e) => setField('oauthClientId', e.target.value)}
+            />
+          </SettingsRow>
+          <SettingsRow
+            label="Tenant"
+            description='"common" for both personal and work/school accounts, "consumers" for personal accounts only, "organizations" for work/school accounts only, or a specific tenant ID.'
+          >
+            <input className={inputStyles.input} value={config.oauthTenant} onChange={(e) => setField('oauthTenant', e.target.value)} />
+          </SettingsRow>
+          <SettingsRow label="Microsoft Account">
+            {config.oauthAccount ? (
+              <div className={inputStyles.inputWrap}>
+                <span>Connected as {config.oauthAccount}</span>
+                <button type="button" className={inputStyles.save} onClick={handleDisconnect}>
+                  Disconnect
+                </button>
+              </div>
+            ) : (
+              <div className={inputStyles.inputWrap}>
+                <button
+                  type="button"
+                  className={inputStyles.save}
+                  onClick={handleConnect}
+                  disabled={!canConnect || connecting}
+                  title={canConnect ? undefined : 'Save Changes first'}
+                >
+                  {connecting ? 'Connecting…' : 'Connect Microsoft Account'}
+                </button>
+                {!canConnect && <span className={inputStyles.status}>Save Changes first</span>}
+                {connectError && <span className={`${inputStyles.status} ${inputStyles.statusError}`}>{connectError}</span>}
+              </div>
+            )}
+          </SettingsRow>
+        </>
+      )}
+
       <SettingsRow label="PGP Private Key" note="Advanced" description="Sign encrypted email messages using OpenPGP.">
         <textarea
           className={inputStyles.input}
