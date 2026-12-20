@@ -20,6 +20,11 @@
 // Deviation (wiki rule 1): the Requests column shows "—" - Castrarium has
 // no request system yet, so there are no real per-user counts to show
 // (Phase 3, #50 and friends).
+//
+// The clickable username (#200/#201) navigates to /profile for the
+// current user's own row, and opens the Edit modal for every other row -
+// Castrarium has no generic per-user profile route yet, so "/profile"
+// only makes sense for yourself.
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import PageHeading from '../../components/Layout/PageHeading';
@@ -240,7 +245,7 @@ export default function UsersSettings() {
                             type="button"
                             className={styles.userCellName}
                             disabled={targetIsAdminLocked}
-                            onClick={() => setEditUser(u)}
+                            onClick={() => (u.id === currentUser?.id ? navigate('/profile') : setEditUser(u))}
                           >
                             {u.displayName || u.plexUsername || u.email}
                           </button>
