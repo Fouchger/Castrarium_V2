@@ -251,8 +251,16 @@ func (s *Server) handleMediaServersPut(w http.ResponseWriter, r *http.Request) {
 }
 
 type plexDeviceConnectionResponse struct {
-	Protocol  string `json:"protocol"`
-	Address   string `json:"address"`
+	Protocol string `json:"protocol"`
+	Address  string `json:"address"`
+	// Host is what Castrarium should actually dial: the plex.direct
+	// hostname from Plex's own "uri" field for a secure connection (its
+	// TLS certificate is issued for that hostname, not the bare Address),
+	// or Address itself for an unencrypted connection. Selecting a server
+	// in the UI should save this value as the connection's IP/hostname,
+	// not Address, so a later connect/sync doesn't fail certificate
+	// verification that the reachability check already passed.
+	Host      string `json:"host"`
 	Port      int    `json:"port"`
 	Local     bool   `json:"local"`
 	Reachable bool   `json:"reachable"`
@@ -287,11 +295,13 @@ func (s *Server) handleMediaServersPlexDevices(w http.ResponseWriter, r *http.Re
 	for _, d := range devices {
 		dr := plexDeviceResponse{Name: d.Name, Product: d.Product, ClientIdentifier: d.ClientIdentifier}
 		for _, c := range d.Connections {
-			client := plexserver.New(c.Address, c.Port, c.Protocol == "https", *owner.PlexToken, plexReachabilityTimeout)
+			host := c.Host()
+			client := plexserver.New(host, c.Port, c.Protocol == "https", *owner.PlexToken, plexReachabilityTimeout)
 			_, _, statusErr := client.GetStatus(ctx)
 			dr.Connections = append(dr.Connections, plexDeviceConnectionResponse{
 				Protocol:  c.Protocol,
 				Address:   c.Address,
+				Host:      host,
 				Port:      c.Port,
 				Local:     c.Local,
 				Reachable: statusErr == nil,
