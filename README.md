@@ -50,10 +50,10 @@ Postgres, Redis, and `appdata/` into a timestamped folder under `appbackup/`.
 ## Production / stable
 
 `docker-compose.yml` (the plain, unsuffixed name) is the production stack: built images,
-including the frontend's nginx-served production build (`web/nginx.conf` handles SPA routing and
-proxies `/api` to the backend), served on `:6969` — Castrarium's own port, alongside the API
-at `:8080`. This is what `deploy/docker/install.sh` deploys to a real host, and it's also what to
-run locally as a stable instance tracking `main` — never anything still in review on `dev`.
+including the frontend's nginx-served production build (`web/nginx.conf.template` handles SPA
+routing and proxies `/api` to the backend), served on `:6969`, alongside the API at `:6970`. This
+is what `deploy/docker/install.sh` deploys to a real host, and it's also what to run locally as a
+stable instance tracking `main` — never anything still in review on `dev`.
 
 ```powershell
 docker compose up -d --build
@@ -77,21 +77,21 @@ runs the Vite dev server with the source bind-mounted, so edits apply immediatel
 docker compose -f docker-compose.dev-loop.yml up --build
 ```
 
-This starts Postgres, Redis, the API (`:8080`), a scalable worker pool, and the frontend dev
-server (`:5173`, proxying to the API).
-
-Scale workers:
-
-```powershell
-docker compose -f docker-compose.dev-loop.yml up --scale worker=4 -d
-```
+This starts Postgres, Redis, the API (`:6950`), two worker containers, and the frontend dev
+server (`:6949`, proxying to the API). Every container has a fixed `-loop` name
+(`castrarium-api-loop`, etc.) and its own bind-mount path (`./appdataloop/`, not `./appdata/`), so
+it never collides with the production stack or another worktree's loop stack running at the same
+time. The worker runs as two separately-named services (`worker-1`/`worker-2`) rather than a
+scalable `deploy.replicas` pool, since a fixed container name and `--scale` don't mix.
 
 ### Dev test stack
 
 For a persistent, always-up instance tracking unreleased `dev` work (rather than hot-reloading
 whatever you're actively editing), use `docker-compose.dev.yml` — same production-style build as
-the stack above, on its own ports (`:8077` web / `:8078` api) and named volumes so it can run
-alongside both the production stack and the hot-reload loop without colliding:
+the stack above, on its own ports (`:6959` web / `:6960` api) and its own `-dev` container names,
+bind-mounted to the same `./appdata/` path as prod (relying on this stack living in its own
+checkout directory, separate from prod's) so it can run alongside both the production stack and
+the hot-reload loop without colliding:
 
 ```powershell
 docker compose -f docker-compose.dev.yml up -d --build

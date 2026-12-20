@@ -46,6 +46,12 @@ appbackup/**
 !appbackup/**/
 !appbackup/**/.gitkeep
 
+# docker-compose.dev-loop.yml's own bind-mount path, kept separate from
+# appdata/ so a loop stack never shares data with prod.
+appdataloop/**
+!appdataloop/**/
+!appdataloop/**/.gitkeep
+
 # Claude Code's local project settings (e.g. launch.json for its preview
 # server config) — machine-local, not something to version or share, and
 # it was tripping deploy scripts' dirty-working-tree check for anyone

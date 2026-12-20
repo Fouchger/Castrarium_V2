@@ -1,10 +1,13 @@
 # Persistent, production-style stack tracking the dev branch - for
 # manually testing in-progress, unreleased work as Phase 2+ features land.
-# Built images (not the bind-mounted frontend in docker-compose.dev-loop.yml),
-# named volumes of its own, and fixed ports chosen to avoid colliding with
-# the dev-loop stack, the production/stable stack (docker-compose.yml), and
+# Built images (not the bind-mounted frontend in docker-compose.dev-loop.yml).
+# Fixed ports and container names chosen to avoid colliding with the
+# dev-loop stack, the production/stable stack (docker-compose.yml), and
 # common *arr defaults (Sonarr 8989, Radarr 7878, Lidarr 8686, Prowlarr
-# 9696, Bazarr 6767, qBittorrent 8080).
+# 9696, Bazarr 6767, qBittorrent 8080). Persistent data lives in ./appdata
+# (bind-mounted, same relative path as prod) rather than a named volume -
+# this relies on the dev stack running from its own checkout directory,
+# separate from prod's, same as today (see the wiki's Deployment page).
 #
 # Bring up / upgrade with scripts/deploy-dev.sh (pulls dev first), or
 # manually:
@@ -13,6 +16,7 @@ name: castrarium-dev
 
 services:
   postgres:
+    container_name: castrarium-postgres-dev
     image: postgres:latest
     restart: unless-stopped
     environment:
@@ -20,7 +24,7 @@ services:
       POSTGRES_PASSWORD: castrarium
       POSTGRES_DB: castrarium
     volumes:
-      - dev_postgres:/var/lib/postgresql
+      - ./appdata/postgres:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U castrarium"]
       interval: 5s
@@ -28,10 +32,11 @@ services:
       retries: 10
 
   redis:
+    container_name: castrarium-redis-dev
     image: redis:latest
     restart: unless-stopped
     volumes:
-      - dev_redis:/data
+      - ./appdata/redis:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -39,6 +44,7 @@ services:
       retries: 10
 
   api:
+    container_name: castrarium-api-dev
     build: .
     restart: unless-stopped
     command: ["-role=api"]
@@ -46,11 +52,11 @@ services:
       - path: .env
         required: false
     environment:
-      HTTP_ADDR: ":8080"
+      HTTP_ADDR: ":6960"
       DATABASE_URL: postgres://castrarium:castrarium@postgres:5432/castrarium?sslmode=disable
       REDIS_ADDR: redis:6379
     ports:
-      - "8078:8080"
+      - "6960:6960"
     depends_on:
       postgres:
         condition: service_healthy
@@ -58,6 +64,7 @@ services:
         condition: service_healthy
 
   worker:
+    container_name: castrarium-worker-dev
     build: .
     restart: unless-stopped
     command: ["-role=worker"]
@@ -72,15 +79,15 @@ services:
         condition: service_healthy
 
   web:
+    container_name: castrarium-web-dev
     build:
       context: ./web
       target: production
     restart: unless-stopped
+    environment:
+      WEB_PORT: "6959"
+      API_PORT: "6960"
     ports:
-      - "8077:80"
+      - "6959:6959"
     depends_on:
       - api
-
-volumes:
-  dev_postgres:
-  dev_redis:

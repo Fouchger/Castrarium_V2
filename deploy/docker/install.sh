@@ -103,12 +103,6 @@ bring_stack_up() {
 	(cd "${CASTRARIUM_DIR}" && docker compose up -d --build)
 }
 
-scale_workers() {
-	local n
-	n=$(whiptail --title "Scale workers" --inputbox "Number of worker replicas" 10 60 2 3>&1 1>&2 2>&3) || return 0
-	(cd "${CASTRARIUM_DIR}" && docker compose up -d --scale worker="${n}")
-}
-
 update_and_rebuild() {
 	(cd "${CASTRARIUM_DIR}" && git pull --ff-only && docker compose up -d --build)
 }
@@ -127,7 +121,6 @@ docker_menu() {
 			down "Stop the stack" \
 			status "Show container status" \
 			logs "Tail logs (Ctrl+C to return to this menu)" \
-			scale "Scale worker replicas" \
 			update "Pull latest code and rebuild" \
 			backup "Run a backup now" \
 			exit "Exit" \
@@ -138,7 +131,6 @@ docker_menu() {
 		down) (cd "${CASTRARIUM_DIR}" && docker compose down) ;;
 		status) (cd "${CASTRARIUM_DIR}" && docker compose ps) ;;
 		logs) (cd "${CASTRARIUM_DIR}" && docker compose logs -f --tail=100) ;;
-		scale) scale_workers ;;
 		update) update_and_rebuild ;;
 		backup) (cd "${CASTRARIUM_DIR}" && bash scripts/backup.sh) ;;
 		exit) break ;;

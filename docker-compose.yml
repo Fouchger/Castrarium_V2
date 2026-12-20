@@ -1,6 +1,6 @@
 # The production stack: built images (the frontend's nginx-served
 # production build, with SPA fallback and an /api reverse proxy - see
-# web/nginx.conf), deployed to a real host via deploy/docker/install.sh or
+# web/nginx.conf.template), deployed to a real host via deploy/docker/install.sh or
 # scripts/deploy.sh, or run locally as the "stable" instance tracking
 # main. Persistent data lives in ./appdata (see scripts/backup.sh and the
 # wiki's Deployment page), not a named volume.
@@ -52,18 +52,22 @@ services:
       - path: .env
         required: false
     environment:
-      HTTP_ADDR: ":8080"
+      HTTP_ADDR: ":6970"
       DATABASE_URL: postgres://castrarium:castrarium@postgres:5432/castrarium?sslmode=disable
       REDIS_ADDR: redis:6379
     ports:
-      - "8080:8080"
+      - "6970:6970"
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
 
-  worker:
+  # Two fixed-name replicas instead of `deploy: replicas: 2` - Compose
+  # refuses to scale a service that sets `container_name` (names must stay
+  # unique), and every container here needs one.
+  worker-1:
+    container_name: castrarium-worker-1
     build: .
     restart: unless-stopped
     command: ["-role=worker"]
@@ -76,8 +80,21 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    deploy:
-      replicas: 2
+
+  worker-2:
+    container_name: castrarium-worker-2
+    build: .
+    restart: unless-stopped
+    command: ["-role=worker"]
+    environment:
+      DATABASE_URL: postgres://castrarium:castrarium@postgres:5432/castrarium?sslmode=disable
+      REDIS_ADDR: redis:6379
+      WORKER_CONCURRENCY: "10"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
 
   web:
     container_name: castrarium-web
@@ -85,7 +102,10 @@ services:
       context: ./web
       target: production
     restart: unless-stopped
+    environment:
+      WEB_PORT: "6969"
+      API_PORT: "6970"
     ports:
-      - "6969:80"
+      - "6969:6969"
     depends_on:
       - api
