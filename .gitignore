@@ -45,3 +45,9 @@ appdata/**
 appbackup/**
 !appbackup/**/
 !appbackup/**/.gitkeep
+
+# Claude Code's local project settings (e.g. launch.json for its preview
+# server config) — machine-local, not something to version or share, and
+# it was tripping deploy scripts' dirty-working-tree check for anyone
+# using Claude Code locally.
+.claude/
