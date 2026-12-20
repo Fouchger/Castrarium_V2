@@ -4,6 +4,7 @@ import SectionCard from '../../components/Layout/SectionCard';
 import SettingsRow from '../../components/Layout/SettingsRow';
 import { fetchCurrentUser } from '../../lib/user';
 import { hasPermission, Permission } from '../../lib/permissions';
+import ApplicationSettings from './ApplicationSettings';
 import ThemeSetting from './ThemeSetting';
 import TmdbApiKeySetting from './TmdbApiKeySetting';
 import styles from './GeneralSettings.module.css';
@@ -24,6 +25,14 @@ export default function GeneralSettings() {
       <PageHeading scope="Settings" title="General" />
 
       <div className={styles.content}>
+        {canManageSettings && (
+          <SectionCard title="Application" description="App-wide name and URL, shown throughout Castrarium.">
+            <SettingsRow label="Application Title & URL" description="The URL is used when building links back to this instance, e.g. in future notifications.">
+              <ApplicationSettings />
+            </SettingsRow>
+          </SectionCard>
+        )}
+
         <SectionCard title="Appearance" description="Choose how Castrarium looks on this device.">
           <SettingsRow
             label="Theme"

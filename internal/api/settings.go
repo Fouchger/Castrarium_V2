@@ -4,19 +4,19 @@
 // /users routes (see users.go); the rest are scaffolded here per the
 // Settings subsections in the wiki's Pages-and-Subpages table.
 //
-// GET/PUT /settings/general is real (issue #27/#28), but scoped for now
-// to just the one field Castrarium actually needs persisted: a
-// self-supplied TMDB API key, so a self-hoster can set their own key
-// through the UI instead of an env var/deployment file (see the TMDB API
-// Terms of Use: the license is non-transferable/non-sublicensable, so
-// Castrarium can't ship one shared key - each instance needs its own).
-// App name/locale/region/other general preferences aren't modeled yet;
-// extend General in internal/settings when they are.
+// GET/PUT /settings/general is real (issue #27/#28): TMDB API key (#185),
+// plus Application Title and Application URL from Seerr's own General
+// settings. Locale, Discover Region, Streaming Region and the other
+// Discover/Blocklist-dependent fields on Seerr's General page aren't
+// modeled - see THIRD_PARTY_LICENSES/seerr/NOTICE.md for why each is
+// deferred (most need Phase 3's Discover; Locale needs an i18n framework
+// this project hasn't scoped at all yet).
 package api
 
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -39,6 +39,8 @@ func (s *Server) mountSettings(r chi.Router) {
 
 type generalSettingsResponse struct {
 	TMDBAPIKey string `json:"tmdbApiKey"`
+	AppTitle   string `json:"appTitle"`
+	AppURL     string `json:"appUrl"`
 }
 
 func (s *Server) handleSettingsGeneralGet(w http.ResponseWriter, r *http.Request) {
@@ -47,20 +49,47 @@ func (s *Server) handleSettingsGeneralGet(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusInternalServerError, "Unable to load settings.")
 		return
 	}
-	writeJSON(w, http.StatusOK, generalSettingsResponse{TMDBAPIKey: g.TMDBAPIKey})
+	writeJSON(w, http.StatusOK, generalSettingsResponse{TMDBAPIKey: g.TMDBAPIKey, AppTitle: g.AppTitle, AppURL: g.AppURL})
+}
+
+// generalSettingsUpdate is a partial update: a field absent from the
+// request body leaves that setting untouched, so Settings > General's
+// independent widgets (TMDB key, Application Title/URL) can each save
+// without blanking the others.
+type generalSettingsUpdate struct {
+	TMDBAPIKey *string `json:"tmdbApiKey"`
+	AppTitle   *string `json:"appTitle"`
+	AppURL     *string `json:"appUrl"`
 }
 
 func (s *Server) handleSettingsGeneralPut(w http.ResponseWriter, r *http.Request) {
-	var body generalSettingsResponse
+	var body generalSettingsUpdate
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "Invalid request body.")
 		return
 	}
 
-	if err := s.settings.UpdateGeneral(r.Context(), body.TMDBAPIKey); err != nil {
+	if body.AppTitle != nil {
+		trimmed := strings.TrimSpace(*body.AppTitle)
+		if trimmed == "" {
+			trimmed = "Castrarium"
+		}
+		body.AppTitle = &trimmed
+	}
+	if body.AppURL != nil {
+		trimmed := strings.TrimSpace(*body.AppURL)
+		body.AppURL = &trimmed
+	}
+
+	if err := s.settings.UpdateGeneral(r.Context(), body.TMDBAPIKey, body.AppTitle, body.AppURL); err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to save settings.")
 		return
 	}
 
-	writeJSON(w, http.StatusOK, body)
+	g, err := s.settings.GetGeneral(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to load settings.")
+		return
+	}
+	writeJSON(w, http.StatusOK, generalSettingsResponse{TMDBAPIKey: g.TMDBAPIKey, AppTitle: g.AppTitle, AppURL: g.AppURL})
 }

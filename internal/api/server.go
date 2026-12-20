@@ -75,10 +75,19 @@ func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
-func (s *Server) handleStatus(w http.ResponseWriter, _ *http.Request) {
+// handleStatus is intentionally unauthenticated - the Login page and the
+// app shell's brand name (web/src/lib/appInfo.ts) both need appTitle
+// before a session exists.
+func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
+	appTitle := "Castrarium"
+	if g, err := s.settings.GetGeneral(r.Context()); err == nil && g.AppTitle != "" {
+		appTitle = g.AppTitle
+	}
+
 	writeJSON(w, http.StatusOK, map[string]string{
-		"service": "castrarium",
-		"status":  "scaffold",
+		"service":  "castrarium",
+		"status":   "scaffold",
+		"appTitle": appTitle,
 	})
 }
 

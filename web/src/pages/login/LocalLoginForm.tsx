@@ -12,9 +12,10 @@ import styles from './LoginForm.module.css';
 
 interface LocalLoginFormProps {
   onSuccess: () => void;
+  appTitle: string;
 }
 
-export default function LocalLoginForm({ onSuccess }: LocalLoginFormProps) {
+export default function LocalLoginForm({ onSuccess, appTitle }: LocalLoginFormProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -58,7 +59,7 @@ export default function LocalLoginForm({ onSuccess }: LocalLoginFormProps) {
 
   return (
     <form onSubmit={handleSubmit} className={styles.form}>
-      <h2 className={styles.heading}>Login with Castrarium</h2>
+      <h2 className={styles.heading}>Login with {appTitle}</h2>
 
       <div className={styles.field}>
         <input
