@@ -50,7 +50,7 @@ Postgres, Redis, and `appdata/` into a timestamped folder under `appbackup/`.
 ## Production / stable
 
 `docker-compose.yml` (the plain, unsuffixed name) is the production stack: built images,
-including the frontend's nginx-served production build (`web/nginx.conf.template` handles SPA
+including the frontend's nginx-served production build (`web/nginx.conf` handles SPA
 routing and proxies `/api` to the backend), served on `:6969`, alongside the API at `:6970`. This
 is what `deploy/docker/install.sh` deploys to a real host, and it's also what to run locally as a
 stable instance tracking `main` — never anything still in review on `dev`.

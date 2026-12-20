@@ -6,7 +6,9 @@
 # Uses its own ./appdataloop bind-mount path (not ./appdata) and its own
 # -loop container names, so running this from the main checkout alongside
 # docker-compose.yml (prod), or from two different worktrees at once,
-# never shares data or collides on container names.
+# never shares data or collides on container names. api/web listen on the
+# same fixed internal ports as prod and dev (6970/6969) - only the
+# host-side port differs per stack.
 name: castrarium-loop
 
 services:
@@ -51,11 +53,11 @@ services:
       - path: .env
         required: false
     environment:
-      HTTP_ADDR: ":6950"
+      HTTP_ADDR: ":6970"
       DATABASE_URL: postgres://castrarium:castrarium@postgres:5432/castrarium?sslmode=disable
       REDIS_ADDR: redis:6379
     ports:
-      - "6950:6950"
+      - "6950:6970"
     depends_on:
       postgres:
         condition: service_healthy
@@ -101,11 +103,11 @@ services:
       context: ./web
       target: dev
     restart: unless-stopped
-    command: ["npm", "run", "dev", "--", "--host", "0.0.0.0", "--port", "6949"]
+    command: ["npm", "run", "dev", "--", "--host", "0.0.0.0", "--port", "6969"]
     environment:
-      VITE_API_PROXY_TARGET: http://api:6950
+      VITE_API_PROXY_TARGET: http://api:6970
     ports:
-      - "6949:6949"
+      - "6949:6969"
     volumes:
       - ./web:/app
       - /app/node_modules

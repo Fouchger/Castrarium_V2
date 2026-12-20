@@ -9,6 +9,10 @@
 # this relies on the dev stack running from its own checkout directory,
 # separate from prod's, same as today (see the wiki's Deployment page).
 #
+# api/web listen on the same fixed internal ports as prod (6970/6969) -
+# only the host-side port differs per stack, so the exact same built image
+# works unmodified for prod and dev.
+#
 # Bring up / upgrade with scripts/deploy-dev.sh (pulls dev first), or
 # manually:
 #   docker compose -f docker-compose.dev.yml up -d --build
@@ -52,11 +56,11 @@ services:
       - path: .env
         required: false
     environment:
-      HTTP_ADDR: ":6960"
+      HTTP_ADDR: ":6970"
       DATABASE_URL: postgres://castrarium:castrarium@postgres:5432/castrarium?sslmode=disable
       REDIS_ADDR: redis:6379
     ports:
-      - "6960:6960"
+      - "6960:6970"
     depends_on:
       postgres:
         condition: service_healthy
@@ -84,10 +88,7 @@ services:
       context: ./web
       target: production
     restart: unless-stopped
-    environment:
-      WEB_PORT: "6959"
-      API_PORT: "6960"
     ports:
-      - "6959:6959"
+      - "6959:6969"
     depends_on:
       - api
