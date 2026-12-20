@@ -23,8 +23,13 @@ CREATE TABLE IF NOT EXISTS users (
 	plex_token TEXT,
 	avatar TEXT,
 	is_admin BOOLEAN NOT NULL DEFAULT FALSE,
+	permissions BIGINT NOT NULL DEFAULT 0,
+	is_owner BOOLEAN NOT NULL DEFAULT FALSE,
 	created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS permissions BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS is_owner BOOLEAN NOT NULL DEFAULT FALSE;
 `
 	if _, err := pool.Exec(ctx, schema); err != nil {
 		return fmt.Errorf("applying schema: %w", err)

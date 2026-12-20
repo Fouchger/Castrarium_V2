@@ -104,6 +104,19 @@
   cursor: not-allowed;
 }
 
+.forgotPassword {
+  align-self: center;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--shell-muted);
+  text-decoration: none;
+}
+
+.forgotPassword:hover {
+  color: var(--shell-text);
+  text-decoration: underline;
+}
+
 .plexButton {
   display: flex;
   align-items: center;

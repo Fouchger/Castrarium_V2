@@ -17,22 +17,24 @@ import (
 
 // Server bundles the dependencies HTTP handlers need.
 type Server struct {
-	db       *pgxpool.Pool
-	redis    *redis.Client
-	users    *user.Repository
-	sessions *auth.SessionStore
-	tmdb     *tmdb.Client
+	db          *pgxpool.Pool
+	redis       *redis.Client
+	users       *user.Repository
+	sessions    *auth.SessionStore
+	resetTokens *auth.ResetStore
+	tmdb        *tmdb.Client
 }
 
 // New builds a Server and its router. tmdbAPIKey may be empty - TMDB-backed
 // endpoints degrade gracefully rather than erroring when it is.
 func New(db *pgxpool.Pool, rdb *redis.Client, tmdbAPIKey string) http.Handler {
 	s := &Server{
-		db:       db,
-		redis:    rdb,
-		users:    user.NewRepository(db),
-		sessions: auth.NewSessionStore(rdb),
-		tmdb:     tmdb.New(tmdbAPIKey),
+		db:          db,
+		redis:       rdb,
+		users:       user.NewRepository(db),
+		sessions:    auth.NewSessionStore(rdb),
+		resetTokens: auth.NewResetStore(rdb),
+		tmdb:        tmdb.New(tmdbAPIKey),
 	}
 
 	r := chi.NewRouter()
