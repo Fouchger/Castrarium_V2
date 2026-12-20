@@ -20,6 +20,16 @@ import SettingsLayout from '../pages/settings/SettingsLayout';
 import GeneralSettings from '../pages/settings/GeneralSettings';
 import UsersSettings from '../pages/settings/UsersSettings';
 import NotificationsSettings from '../pages/settings/NotificationsSettings';
+import EmailTab from '../pages/settings/notifications/EmailTab';
+import WebPushTab from '../pages/settings/notifications/WebPushTab';
+import DiscordTab from '../pages/settings/notifications/DiscordTab';
+import GotifyTab from '../pages/settings/notifications/GotifyTab';
+import NtfyTab from '../pages/settings/notifications/NtfyTab';
+import PushbulletTab from '../pages/settings/notifications/PushbulletTab';
+import PushoverTab from '../pages/settings/notifications/PushoverTab';
+import SlackTab from '../pages/settings/notifications/SlackTab';
+import TelegramTab from '../pages/settings/notifications/TelegramTab';
+import WebhookTab from '../pages/settings/notifications/WebhookTab';
 import MediaServersSettings from '../pages/settings/MediaServersSettings';
 import AboutSettings from '../pages/settings/AboutSettings';
 import SystemLayout from '../pages/system/SystemLayout';
@@ -60,7 +70,23 @@ export const router = createBrowserRouter([
           { index: true, element: <Navigate to="general" replace /> },
           { path: 'general', element: <GeneralSettings /> },
           { path: 'users', element: <UsersSettings /> },
-          { path: 'notifications', element: <NotificationsSettings /> },
+          {
+            path: 'notifications',
+            element: <NotificationsSettings />,
+            children: [
+              { index: true, element: <Navigate to="email" replace /> },
+              { path: 'email', element: <EmailTab /> },
+              { path: 'webpush', element: <WebPushTab /> },
+              { path: 'discord', element: <DiscordTab /> },
+              { path: 'gotify', element: <GotifyTab /> },
+              { path: 'ntfy', element: <NtfyTab /> },
+              { path: 'pushbullet', element: <PushbulletTab /> },
+              { path: 'pushover', element: <PushoverTab /> },
+              { path: 'slack', element: <SlackTab /> },
+              { path: 'telegram', element: <TelegramTab /> },
+              { path: 'webhook', element: <WebhookTab /> },
+            ],
+          },
           { path: 'media-servers', element: <MediaServersSettings /> },
           { path: 'about', element: <AboutSettings /> },
         ],

@@ -332,6 +332,55 @@ func (r *Repository) UpdatePlexLibraryEnabled(ctx context.Context, libraryID str
 	return true, nil
 }
 
+// GetNotificationAgents returns every Settings > Notifications agent's
+// stored config (issue #31/#32), keyed by agent id - an agent never saved
+// simply isn't a key in the map, so callers (handleNotificationAgentsGet)
+// can substitute an empty object themselves.
+func (r *Repository) GetNotificationAgents(ctx context.Context) (map[string]json.RawMessage, error) {
+	var raw []byte
+	if err := r.db.QueryRow(ctx, `SELECT notification_agents FROM app_settings WHERE id = TRUE`).Scan(&raw); err != nil {
+		return nil, err
+	}
+	agents := map[string]json.RawMessage{}
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &agents); err != nil {
+			return nil, fmt.Errorf("decoding notification agents: %w", err)
+		}
+	}
+	return agents, nil
+}
+
+// GetNotificationAgent returns one agent's stored config, or an empty JSON
+// object if it has never been saved.
+func (r *Repository) GetNotificationAgent(ctx context.Context, agentID string) (json.RawMessage, error) {
+	agents, err := r.GetNotificationAgents(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if cfg, ok := agents[agentID]; ok {
+		return cfg, nil
+	}
+	return json.RawMessage(`{}`), nil
+}
+
+// SetNotificationAgent persists one agent's whole config object, a
+// read-modify-write into the shared notification_agents JSONB map - same
+// pattern as UpdatePlexLibraryEnabled's read-modify-write of
+// plex_libraries.
+func (r *Repository) SetNotificationAgent(ctx context.Context, agentID string, config json.RawMessage) error {
+	agents, err := r.GetNotificationAgents(ctx)
+	if err != nil {
+		return err
+	}
+	agents[agentID] = config
+	raw, err := json.Marshal(agents)
+	if err != nil {
+		return err
+	}
+	_, err = r.db.Exec(ctx, `UPDATE app_settings SET notification_agents = $1 WHERE id = TRUE`, raw)
+	return err
+}
+
 // VerifyAPIKey reports whether key matches the current API key, using a
 // constant-time comparison so response timing can't leak how much of the
 // key a caller got right. Always false if no key is set (e.g. DB

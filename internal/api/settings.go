@@ -41,8 +41,11 @@ func (s *Server) mountSettings(r chi.Router) {
 			r.Get("/media-servers/plex/devices", s.handleMediaServersPlexDevices)
 			r.Put("/media-servers/plex/libraries/{libraryId}", s.handleMediaServersPlexLibraryToggle)
 			r.Post("/media-servers/plex/libraries/sync", s.handleMediaServersPlexLibrariesSync)
+			r.Get("/notifications", s.handleNotificationAgentsGet)
+			r.Get("/notifications/{agentId}", s.handleNotificationAgentGet)
+			r.Put("/notifications/{agentId}", s.handleNotificationAgentPut)
+			r.Post("/notifications/{agentId}/test", s.handleNotificationAgentTest)
 		})
-		r.Get("/notifications", scaffold("settings.notifications"))
 		r.Get("/about", scaffold("settings.about"))
 	})
 }
