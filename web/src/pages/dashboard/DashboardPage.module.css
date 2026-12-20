@@ -1,0 +1,82 @@
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.statRow {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.statTile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 180px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--shell-border);
+  background: var(--shell-input-bg);
+}
+
+.statDot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.statDotHealthy {
+  background: #4ade80;
+}
+
+.statDotUnhealthy {
+  background: #f87171;
+}
+
+.statText {
+  display: flex;
+  flex-direction: column;
+}
+
+.statLabel {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--shell-muted);
+}
+
+.statValue {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--shell-text);
+}
+
+.comingSoonGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.comingSoonCard {
+  padding: 18px;
+  border-radius: 10px;
+  border: 1px dashed var(--shell-border);
+  background: transparent;
+  opacity: 0.65;
+}
+
+.comingSoonTitle {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--shell-text);
+}
+
+.comingSoonText {
+  margin: 0;
+  font-size: 13px;
+  color: var(--shell-muted);
+}
