@@ -61,7 +61,7 @@ func (s *Server) handleUsersUpdateMe(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var body struct {
-		DisplayName string  `json:"displayName"`
+		DisplayName *string `json:"displayName"`
 		Email       *string `json:"email"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -84,12 +84,14 @@ func (s *Server) handleUsersUpdateMe(w http.ResponseWriter, r *http.Request) {
 		email = &trimmed
 	}
 
-	if err := s.users.UpdateProfile(ctx, u.ID, &body.DisplayName, email, nil); err != nil {
+	if err := s.users.UpdateProfile(ctx, u.ID, body.DisplayName, email, nil); err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to update profile.")
 		return
 	}
 
-	u.DisplayName = body.DisplayName
+	if body.DisplayName != nil {
+		u.DisplayName = *body.DisplayName
+	}
 	if email != nil {
 		u.Email = *email
 	}
