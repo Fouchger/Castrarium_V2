@@ -4,6 +4,25 @@ A single unified application rewriting the functionality of Seerr, Sonarr, Radar
 Lidarr, Readarr, Bazarr, autobrr, and Byparr into one Go backend with a React frontend. See
 [`AGENTS.md`](AGENTS.md) for the license/porting policy, stack, and working agreements.
 
+## Configuration
+
+### TMDB API key (optional, enables Login page backdrops)
+
+The Login page's rotating background images are powered by [The Movie Database
+(TMDB)](https://www.themoviedb.org/). TMDB's API terms don't allow Castrarium to ship a shared
+key, so each instance's admin needs their own (free):
+
+1. Create a TMDB account and request a free API key at
+   [themoviedb.org/settings/api](https://www.themoviedb.org/settings/api) (choose "Developer" -
+   approval is usually instant).
+2. Sign in to Castrarium as an admin, go to **Settings > General**, and paste the key into the
+   **TMDB API key** field under Integrations.
+
+Without a key, the Login page falls back to a plain gradient background - nothing else is
+affected. A `TMDB_API_KEY` environment variable is also supported as a fallback (useful for
+scripted/first-boot deployments), but the Settings > General value takes priority when both are
+set - see `.env.example`.
+
 ## Deployment layout
 
 This repo is deployed by checking it out at `/castrarium` on the target host — both the WSL dev

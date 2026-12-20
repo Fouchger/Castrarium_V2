@@ -40,7 +40,16 @@ export default function GeneralSettings() {
           >
             <SettingsRow
               label="TMDB API key"
-              description="Powers the Login page's backdrop images. Each instance needs its own free key from themoviedb.org/settings/api - keys can't be shared between installs."
+              description={
+                <>
+                  Powers the Login page's backdrop images. Each instance needs its own free key -
+                  keys can't be shared between installs. Get one at{' '}
+                  <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer">
+                    themoviedb.org/settings/api
+                  </a>
+                  .
+                </>
+              }
             >
               <TmdbApiKeySetting />
             </SettingsRow>
