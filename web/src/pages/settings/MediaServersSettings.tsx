@@ -82,6 +82,10 @@ interface MediaServersConfig {
 interface DeviceConnection {
   protocol: string;
   address: string;
+  // What to actually save/connect to: the plex.direct hostname for a
+  // secure connection (Plex's TLS certificate is issued for that, not the
+  // bare address), or address itself otherwise.
+  host: string;
   port: number;
   local: boolean;
   reachable: boolean;
@@ -253,7 +257,7 @@ function PlexPanel({ config, onSaved }: { config: PlexConfig; onSaved: () => Pro
   };
 
   const selectConnection = (connection: DeviceConnection) => {
-    setIp(connection.address);
+    setIp(connection.host);
     setPort(String(connection.port));
     setUseSsl(connection.protocol === 'https');
   };
@@ -359,7 +363,7 @@ function PlexPanel({ config, onSaved }: { config: PlexConfig; onSaved: () => Pro
                 {devicesLoading ? 'Retrieving servers…' : devices ? 'Manual configuration' : 'Press the button to load available servers'}
               </option>
               {orderedPresets.map((preset, index) => (
-                <option key={`${preset.connection.address}:${preset.connection.port}`} value={index} disabled={!preset.connection.reachable}>
+                <option key={`${preset.connection.address}:${preset.connection.port}`} value={index}>
                   {presetLabel(preset)}
                 </option>
               ))}

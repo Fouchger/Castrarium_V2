@@ -11,6 +11,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 )
 
@@ -102,6 +103,25 @@ type PlexConnection struct {
 	Address  string `xml:"address,attr"`
 	Port     int    `xml:"port,attr"`
 	Local    bool   `xml:"local,attr"`
+	// URI is Plex's full connection URL, e.g.
+	// "https://192-168-0-30.<hash>.plex.direct:32400" for a secure
+	// connection. Plex Media Server's TLS certificate is issued for that
+	// plex.direct hostname, not the bare IP in Address - connecting to
+	// Address over https fails certificate verification. Host() returns
+	// the right one to actually dial.
+	URI string `xml:"uri,attr"`
+}
+
+// Host returns the hostname to actually connect to: the plex.direct
+// hostname from URI for a secure connection (so TLS certificate
+// verification succeeds), or the bare Address otherwise.
+func (c PlexConnection) Host() string {
+	if c.Protocol == "https" && c.URI != "" {
+		if u, err := url.Parse(c.URI); err == nil && u.Hostname() != "" {
+			return u.Hostname()
+		}
+	}
+	return c.Address
 }
 
 // PlexDevice is one device/server from GET /api/resources - filtered by
