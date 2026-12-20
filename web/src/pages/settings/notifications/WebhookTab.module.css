@@ -1,0 +1,47 @@
+.headers {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.headerRow {
+  display: flex;
+  gap: 8px;
+}
+
+.headerRow .input {
+  flex: 1;
+}
+
+.payloadActions {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.variableList {
+  margin: 0 0 8px;
+  padding: 10px 14px;
+  background: var(--shell-input-bg);
+  border-radius: 8px;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  color: var(--shell-muted);
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+.payload {
+  width: 100%;
+  min-height: 280px;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--shell-border);
+  background: var(--shell-input-bg);
+  color: var(--shell-text);
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  box-sizing: border-box;
+  resize: vertical;
+}

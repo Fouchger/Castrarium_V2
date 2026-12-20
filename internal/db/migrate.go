@@ -73,6 +73,15 @@ ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS tautulli_use_ssl BOOLEAN NOT N
 ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS tautulli_url_base TEXT NOT NULL DEFAULT '';
 ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS tautulli_api_key TEXT NOT NULL DEFAULT '';
 ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS tautulli_external_url TEXT NOT NULL DEFAULT '';
+
+-- Settings > Notifications (issue #31/#32): one JSON object per
+-- notification agent (email/webpush/discord/gotify/ntfy/pushbullet/
+-- pushover/slack/telegram/webhook), keyed by agent id, each an arbitrary
+-- object holding that agent's own fields - see internal/settings
+-- (GetNotificationAgent/SetNotificationAgent) rather than one column per
+-- agent per field, since the shape differs per agent and there are 10 of
+-- them.
+ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS notification_agents JSONB NOT NULL DEFAULT '{}'::jsonb;
 `
 	if _, err := pool.Exec(ctx, schema); err != nil {
 		return fmt.Errorf("applying schema: %w", err)
