@@ -71,7 +71,6 @@ export default function DashboardPage() {
           </div>
 
           <div className={styles.statTile}>
-            <span className={`${styles.statDot} ${styles.statDotHealthy}`} aria-hidden="true" />
             <div className={styles.statText}>
               <span className={styles.statLabel}>Users</span>
               <span className={styles.statValue}>{data ? data.userCount : '\u2026'}</span>
