@@ -1,0 +1,39 @@
+.content {
+  padding: 16px 24px 24px;
+  max-width: 900px;
+}
+
+.tabs {
+  display: flex;
+  gap: 24px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--shell-border);
+}
+
+.tab {
+  padding: 0 0 12px;
+  color: var(--shell-muted);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+
+.tab:hover {
+  color: var(--shell-text);
+}
+
+.tabActive {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.tabDisabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.tabDisabled:hover {
+  color: var(--shell-muted);
+}

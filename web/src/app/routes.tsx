@@ -9,6 +9,12 @@ import PlexLoadingPage from '../pages/login/PlexLoadingPage';
 import SetupPage from '../pages/setup/SetupPage';
 import DashboardPage from '../pages/dashboard/DashboardPage';
 import ProfilePage from '../pages/profile/ProfilePage';
+import ProfileSettingsLayout from '../pages/profile/ProfileSettingsLayout';
+import GeneralTab from '../pages/profile/settings/GeneralTab';
+import PasswordTab from '../pages/profile/settings/PasswordTab';
+import LinkedAccountsTab from '../pages/profile/settings/LinkedAccountsTab';
+import NotificationsTab from '../pages/profile/settings/NotificationsTab';
+import PermissionsTab from '../pages/profile/settings/PermissionsTab';
 import ResetPasswordPage from '../pages/resetpassword/ResetPasswordPage';
 import SettingsLayout from '../pages/settings/SettingsLayout';
 import GeneralSettings from '../pages/settings/GeneralSettings';
@@ -36,6 +42,17 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <DashboardPage /> },
       { path: 'profile', element: <ProfilePage /> },
+      {
+        path: 'profile/settings',
+        element: <ProfileSettingsLayout />,
+        children: [
+          { index: true, element: <GeneralTab /> },
+          { path: 'password', element: <PasswordTab /> },
+          { path: 'linked-accounts', element: <LinkedAccountsTab /> },
+          { path: 'notifications', element: <NotificationsTab /> },
+          { path: 'permissions', element: <PermissionsTab /> },
+        ],
+      },
       {
         path: 'settings',
         element: <SettingsLayout />,

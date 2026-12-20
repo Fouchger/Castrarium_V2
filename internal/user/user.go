@@ -160,8 +160,21 @@ func (r *Repository) List(ctx context.Context, opts ListOptions) ([]*User, int, 
 // Update applies a partial update to the user named by id: only non-nil
 // fields are set.
 func (r *Repository) Update(ctx context.Context, id string, displayName *string, permissions *int64) error {
+	return r.UpdateProfile(ctx, id, displayName, nil, permissions)
+}
+
+// UpdateProfile is Update plus an optional email change, split out so
+// callers that never touch email (bulk permission edits, admin edits of
+// another user) don't need to pass a nil they'd otherwise have to reason
+// about.
+func (r *Repository) UpdateProfile(ctx context.Context, id string, displayName, email *string, permissions *int64) error {
 	if displayName != nil {
 		if _, err := r.db.Exec(ctx, `UPDATE users SET display_name = $2 WHERE id = $1`, id, *displayName); err != nil {
+			return err
+		}
+	}
+	if email != nil {
+		if _, err := r.db.Exec(ctx, `UPDATE users SET email = $2 WHERE id = $1`, id, *email); err != nil {
 			return err
 		}
 	}

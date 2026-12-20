@@ -1,10 +1,10 @@
 // Ported from Seerr's server/lib/permissions.ts (MIT): the same Permission
-// bitmask values as internal/permission/permission.go, plus a grouping for
-// the Users Management permission editor and Profile's read-only badge
-// list - Seerr's PermissionEdit groups these in its own UI, this is
-// Castrarium's equivalent grouping (Core, Requests, Auto-Approval, 4K,
-// Issues, Misc). Most bits don't gate anything yet; they're assignable now
-// so later phases (Requests, Issues, Blocklist) don't need a renumber.
+// bitmask values as internal/permission/permission.go, plus PERMISSION_TREE,
+// a nested parent/child structure with the labels and descriptions confirmed
+// against a live Seerr instance's Profile > Permissions page - the real
+// product copy, reproduced verbatim rather than paraphrased. Two bits in the
+// enum (MANAGE_SETTINGS, VOTE) aren't shown on that page, so they have no
+// node here either; they're still assignable, just not surfaced in this UI.
 export const Permission = {
   ADMIN: 2,
   MANAGE_SETTINGS: 4,
@@ -44,81 +44,165 @@ export function hasPermission(value: number, perm: number): boolean {
   return (value & perm) !== 0;
 }
 
-interface PermissionGroup {
-  title: string;
-  items: { bit: number; label: string }[];
+export interface PermissionNode {
+  bit: number;
+  label: string;
+  description: string;
+  children?: PermissionNode[];
 }
 
-export const PERMISSION_GROUPS: PermissionGroup[] = [
+export const PERMISSION_TREE: PermissionNode[] = [
   {
-    title: 'Core',
-    items: [
-      { bit: Permission.ADMIN, label: 'Admin' },
-      { bit: Permission.MANAGE_SETTINGS, label: 'Manage Settings' },
-      { bit: Permission.MANAGE_USERS, label: 'Manage Users' },
+    bit: Permission.ADMIN,
+    label: 'Admin',
+    description: 'Full administrator access. Bypasses all other permission checks.',
+  },
+  {
+    bit: Permission.MANAGE_USERS,
+    label: 'Manage Users',
+    description:
+      'Grant permission to manage users. Users with this permission cannot modify users with or grant the Admin privilege.',
+  },
+  {
+    bit: Permission.MANAGE_REQUESTS,
+    label: 'Manage Requests',
+    description:
+      'Grant permission to manage media requests. All requests made by a user with this permission will be automatically approved.',
+    children: [
+      {
+        bit: Permission.REQUEST_ADVANCED,
+        label: 'Advanced Requests',
+        description: 'Grant permission to modify advanced media request options.',
+      },
+      {
+        bit: Permission.REQUEST_VIEW,
+        label: 'View Requests',
+        description: 'Grant permission to view media requests submitted by other users.',
+      },
+      {
+        bit: Permission.RECENT_VIEW,
+        label: 'View Recently Added',
+        description: 'Grant permission to view the list of recently added media.',
+      },
+      {
+        bit: Permission.WATCHLIST_VIEW,
+        label: 'View Plex Watchlists',
+        description: "Grant permission to view other users' Plex Watchlists.",
+      },
     ],
   },
   {
-    title: 'Requests',
-    items: [
-      { bit: Permission.MANAGE_REQUESTS, label: 'Manage Requests' },
-      { bit: Permission.REQUEST, label: 'Request' },
-      { bit: Permission.REQUEST_MOVIE, label: 'Request Movies' },
-      { bit: Permission.REQUEST_TV, label: 'Request Series' },
-      { bit: Permission.REQUEST_ADVANCED, label: 'Advanced Requests' },
-      { bit: Permission.REQUEST_VIEW, label: 'View Requests' },
-      { bit: Permission.VOTE, label: 'Vote' },
+    bit: Permission.REQUEST,
+    label: 'Request',
+    description: 'Grant permission to submit requests for non-4K media.',
+    children: [
+      {
+        bit: Permission.REQUEST_MOVIE,
+        label: 'Request Movies',
+        description: 'Grant permission to submit requests for non-4K movies.',
+      },
+      {
+        bit: Permission.REQUEST_TV,
+        label: 'Request Series',
+        description: 'Grant permission to submit requests for non-4K series.',
+      },
     ],
   },
   {
-    title: 'Auto-Approval',
-    items: [
-      { bit: Permission.AUTO_APPROVE, label: 'Auto-Approve' },
-      { bit: Permission.AUTO_APPROVE_MOVIE, label: 'Auto-Approve Movies' },
-      { bit: Permission.AUTO_APPROVE_TV, label: 'Auto-Approve Series' },
+    bit: Permission.AUTO_APPROVE,
+    label: 'Auto-Approve',
+    description: 'Grant automatic approval for all non-4K media requests.',
+    children: [
+      {
+        bit: Permission.AUTO_APPROVE_MOVIE,
+        label: 'Auto-Approve Movies',
+        description: 'Grant automatic approval for non-4K movie requests.',
+      },
+      {
+        bit: Permission.AUTO_APPROVE_TV,
+        label: 'Auto-Approve Series',
+        description: 'Grant automatic approval for non-4K series requests.',
+      },
     ],
   },
   {
-    title: '4K',
-    items: [
-      { bit: Permission.REQUEST_4K, label: 'Request 4K' },
-      { bit: Permission.REQUEST_4K_MOVIE, label: 'Request 4K Movies' },
-      { bit: Permission.REQUEST_4K_TV, label: 'Request 4K Series' },
-      { bit: Permission.AUTO_APPROVE_4K, label: 'Auto-Approve 4K' },
-      { bit: Permission.AUTO_APPROVE_4K_MOVIE, label: 'Auto-Approve 4K Movies' },
-      { bit: Permission.AUTO_APPROVE_4K_TV, label: 'Auto-Approve 4K Series' },
+    bit: Permission.AUTO_REQUEST,
+    label: 'Auto-Request',
+    description: 'Grant permission to automatically submit requests for non-4K media via Plex Watchlist.',
+    children: [
+      {
+        bit: Permission.AUTO_REQUEST_MOVIE,
+        label: 'Auto-Request Movies',
+        description: 'Grant permission to automatically submit requests for non-4K movies via Plex Watchlist.',
+      },
+      {
+        bit: Permission.AUTO_REQUEST_TV,
+        label: 'Auto-Request Series',
+        description: 'Grant permission to automatically submit requests for non-4K series via Plex Watchlist.',
+      },
     ],
   },
   {
-    title: 'Issues',
-    items: [
-      { bit: Permission.MANAGE_ISSUES, label: 'Manage Issues' },
-      { bit: Permission.VIEW_ISSUES, label: 'View Issues' },
-      { bit: Permission.CREATE_ISSUES, label: 'Report Issues' },
+    bit: Permission.REQUEST_4K,
+    label: 'Request 4K',
+    description: 'Grant permission to submit requests for 4K media.',
+    children: [
+      {
+        bit: Permission.REQUEST_4K_MOVIE,
+        label: 'Request 4K Movies',
+        description: 'Grant permission to submit requests for 4K movies.',
+      },
+      {
+        bit: Permission.REQUEST_4K_TV,
+        label: 'Request 4K Series',
+        description: 'Grant permission to submit requests for 4K series.',
+      },
     ],
   },
   {
-    title: 'Misc',
-    items: [
-      { bit: Permission.AUTO_REQUEST, label: 'Auto-Request' },
-      { bit: Permission.AUTO_REQUEST_MOVIE, label: 'Auto-Request Movies' },
-      { bit: Permission.AUTO_REQUEST_TV, label: 'Auto-Request Series' },
-      { bit: Permission.RECENT_VIEW, label: 'View Recently Added' },
-      { bit: Permission.WATCHLIST_VIEW, label: 'View Watchlist' },
-      { bit: Permission.MANAGE_BLOCKLIST, label: 'Manage Blocklist' },
-      { bit: Permission.VIEW_BLOCKLIST, label: 'View Blocklist' },
+    bit: Permission.AUTO_APPROVE_4K,
+    label: 'Auto-Approve 4K',
+    description: 'Grant automatic approval for all 4K media requests.',
+    children: [
+      {
+        bit: Permission.AUTO_APPROVE_4K_MOVIE,
+        label: 'Auto-Approve 4K Movies',
+        description: 'Grant automatic approval for 4K movie requests.',
+      },
+      {
+        bit: Permission.AUTO_APPROVE_4K_TV,
+        label: 'Auto-Approve 4K Series',
+        description: 'Grant automatic approval for 4K series requests.',
+      },
+    ],
+  },
+  {
+    bit: Permission.MANAGE_ISSUES,
+    label: 'Manage Issues',
+    description: 'Grant permission to manage media issues.',
+    children: [
+      {
+        bit: Permission.CREATE_ISSUES,
+        label: 'Report Issues',
+        description: 'Grant permission to report media issues.',
+      },
+      {
+        bit: Permission.VIEW_ISSUES,
+        label: 'View Issues',
+        description: 'Grant permission to view media issues reported by other users.',
+      },
+    ],
+  },
+  {
+    bit: Permission.MANAGE_BLOCKLIST,
+    label: 'Manage Blocklist',
+    description: 'Grant permission to manage blocklisted media.',
+    children: [
+      {
+        bit: Permission.VIEW_BLOCKLIST,
+        label: 'View Blocklist',
+        description: 'Grant permission to view blocklisted media.',
+      },
     ],
   },
 ];
-
-export function grantedPermissionLabels(value: number): string[] {
-  const labels: string[] = [];
-  for (const group of PERMISSION_GROUPS) {
-    for (const item of group.items) {
-      if (hasPermission(value, item.bit)) {
-        labels.push(item.label);
-      }
-    }
-  }
-  return labels;
-}

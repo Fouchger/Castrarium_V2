@@ -11,6 +11,7 @@ export interface CurrentUser {
   permissions: number;
   hasPassword: boolean;
   createdAt: string;
+  plexUsername: string | null;
 }
 
 export async function fetchCurrentUser(): Promise<CurrentUser | null> {
@@ -19,4 +20,11 @@ export async function fetchCurrentUser(): Promise<CurrentUser | null> {
     return null;
   }
   return (await response.json()) as CurrentUser;
+}
+
+// "Plex User" / "Local User" badge shown on Profile > Settings > General
+// and in Users Management's User table (Account Type column) - derived
+// from whether a Plex identity is linked, same signal Seerr's own UI uses.
+export function accountTypeLabel(user: Pick<CurrentUser, 'plexUsername'>): string {
+  return user.plexUsername ? 'Plex User' : 'Local User';
 }

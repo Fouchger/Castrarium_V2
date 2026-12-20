@@ -30,6 +30,9 @@
 }
 
 .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   height: 36px;
   padding-inline: 16px;
   border-radius: 8px;
@@ -142,6 +145,22 @@
   color: var(--shell-on-accent);
   font-size: 12px;
   font-weight: 700;
+}
+
+.userCellText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.userCellName {
+  font-weight: 600;
+  color: var(--shell-text);
+}
+
+.userCellEmail {
+  color: var(--shell-muted);
+  font-size: 12px;
 }
 
 .roleBadge {
@@ -257,34 +276,11 @@
   box-sizing: border-box;
 }
 
-.permissionGroups {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
+.permissionTreeWrap {
+  max-height: 360px;
+  overflow-y: auto;
   margin-bottom: 16px;
-}
-
-.permissionGroupTitle {
-  margin: 0 0 6px;
-  font-size: 12px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--shell-muted);
-}
-
-.permissionGrid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px 12px;
-}
-
-.permissionCheckbox {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--shell-text);
+  padding-right: 4px;
 }
 
 .modalActions {

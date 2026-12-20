@@ -5,6 +5,10 @@
 // no generic data-table or route-guard hook in this codebase yet, so both
 // are built locally to this page rather than factored out speculatively.
 //
+// Column order (User | Requests | Account Type | Role | Created) and the
+// Create Local User / Import Plex Users button order/labels/icons were
+// confirmed against a live Seerr instance's User table.
+//
 // Deviation (wiki rule 1): Seerr's Import-from-Plex modal lists the
 // admin's Plex friends as a checkbox list before importing. The backend
 // only exposes POST /users/import-from-plex (issue #26 didn't specify a
@@ -12,11 +16,17 @@
 // action instead of a picker - already-imported friends are just
 // refreshed, so importing "all" has no destructive effect to guard
 // against.
+//
+// Deviation (wiki rule 1): the Requests column shows "—" - Castrarium has
+// no request system yet, so there are no real per-user counts to show
+// (Phase 3, #50 and friends).
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import PageHeading from '../../components/Layout/PageHeading';
-import { fetchCurrentUser, type CurrentUser } from '../../lib/user';
-import { hasPermission, Permission, PERMISSION_GROUPS } from '../../lib/permissions';
+import PermissionTree from '../../components/Layout/PermissionTree';
+import { PersonPlusIcon, TrayDownloadIcon } from '../../components/Layout/icons';
+import { accountTypeLabel, fetchCurrentUser, type CurrentUser } from '../../lib/user';
+import { hasPermission, Permission } from '../../lib/permissions';
 import styles from './UsersSettings.module.css';
 
 type UserRow = CurrentUser;
@@ -167,11 +177,13 @@ export default function UsersSettings() {
             />
           </form>
           <div className={styles.toolbarActions}>
-            <button type="button" className={styles.button} onClick={() => setImportOpen(true)}>
-              Import from Plex
-            </button>
             <button type="button" className={`${styles.button} ${styles.buttonPrimary}`} onClick={() => setAddOpen(true)}>
-              Add User
+              <PersonPlusIcon width={16} height={16} />
+              Create Local User
+            </button>
+            <button type="button" className={styles.button} onClick={() => setImportOpen(true)}>
+              <TrayDownloadIcon width={16} height={16} />
+              Import Plex Users
             </button>
           </div>
         </div>
@@ -196,7 +208,8 @@ export default function UsersSettings() {
                 <th className={styles.sortableHeader} onClick={() => toggleSort('displayname')}>
                   User {sort === 'displayname' && (sortDirection === 'ASC' ? '▲' : '▼')}
                 </th>
-                <th>Email</th>
+                <th>Requests</th>
+                <th>Account Type</th>
                 <th>Role</th>
                 <th className={styles.sortableHeader} onClick={() => toggleSort('created')}>
                   Created {sort === 'created' && (sortDirection === 'ASC' ? '▲' : '▼')}
@@ -222,14 +235,21 @@ export default function UsersSettings() {
                             {initials(u.displayName, u.email)}
                           </div>
                         )}
-                        <span>{u.displayName || u.email}</span>
+                        <div className={styles.userCellText}>
+                          <span className={styles.userCellName}>{u.displayName || u.plexUsername || u.email}</span>
+                          {(u.displayName || u.plexUsername) && (u.displayName || u.plexUsername) !== u.email && (
+                            <span className={styles.userCellEmail}>{u.email}</span>
+                          )}
+                        </div>
                       </div>
                     </td>
-                    <td>{u.email}</td>
+                    {/* Real per-user counts land with Phase 3's request system (#50 and friends). */}
+                    <td>—</td>
                     <td>
-                      <span className={styles.roleBadge}>{roleLabel(u)}</span>
+                      <span className={styles.roleBadge}>{accountTypeLabel(u)}</span>
                     </td>
-                    <td>{new Date(u.createdAt).toLocaleDateString()}</td>
+                    <td>{roleLabel(u)}</td>
+                    <td>{new Date(u.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}</td>
                     <td>
                       <div className={styles.rowActions}>
                         <button
@@ -255,7 +275,7 @@ export default function UsersSettings() {
               })}
               {users.length === 0 && !loading && (
                 <tr>
-                  <td colSpan={6} className={styles.emptyState}>
+                  <td colSpan={7} className={styles.emptyState}>
                     No users found.
                   </td>
                 </tr>
@@ -436,43 +456,6 @@ function AddUserModal({ onClose, onCreated }: { onClose: () => void; onCreated: 
   );
 }
 
-function PermissionCheckboxes({
-  value,
-  onChange,
-  disableAdmin,
-}: {
-  value: number;
-  onChange: (next: number) => void;
-  disableAdmin: boolean;
-}) {
-  const toggle = (bit: number) => {
-    onChange(value & bit ? value & ~bit : value | bit);
-  };
-
-  return (
-    <div className={styles.permissionGroups}>
-      {PERMISSION_GROUPS.map((group) => (
-        <div key={group.title}>
-          <h4 className={styles.permissionGroupTitle}>{group.title}</h4>
-          <div className={styles.permissionGrid}>
-            {group.items.map((item) => (
-              <label key={item.bit} className={styles.permissionCheckbox}>
-                <input
-                  type="checkbox"
-                  checked={(value & item.bit) !== 0}
-                  disabled={item.bit === Permission.ADMIN && disableAdmin}
-                  onChange={() => toggle(item.bit)}
-                />
-                {item.label}
-              </label>
-            ))}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function EditUserModal({
   user,
   currentUser,
@@ -524,7 +507,9 @@ function EditUserModal({
             onChange={(e) => setDisplayName(e.target.value)}
           />
         </div>
-        <PermissionCheckboxes value={permissions} onChange={setPermissions} disableAdmin={!currentUser.isOwner} />
+        <div className={styles.permissionTreeWrap}>
+          <PermissionTree value={permissions} onChange={setPermissions} disableAdmin={!currentUser.isOwner} />
+        </div>
         <div className={styles.modalActions}>
           <button type="button" className={styles.button} onClick={onClose}>
             Cancel
@@ -632,7 +617,9 @@ function BulkPermissionsModal({
           This replaces the selected users' permissions entirely. Users you can't modify (admins, if you aren't the
           owner) are skipped automatically.
         </p>
-        <PermissionCheckboxes value={permissions} onChange={setPermissions} disableAdmin={!currentUser.isOwner} />
+        <div className={styles.permissionTreeWrap}>
+          <PermissionTree value={permissions} onChange={setPermissions} disableAdmin={!currentUser.isOwner} />
+        </div>
         <div className={styles.modalActions}>
           <button type="button" className={styles.button} onClick={onClose}>
             Cancel
