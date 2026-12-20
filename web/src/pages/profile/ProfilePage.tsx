@@ -9,30 +9,14 @@
 // placeholders (0 / "No limit") rather than fabricated numbers, and the
 // Recent Requests / Watchlist sections show an empty state with a disabled
 // "view all" arrow instead of real cards.
-import { useEffect, useState } from 'react';
 import PageHeading from '../../components/Layout/PageHeading';
 import { ChevronRightIcon, SettingsIcon } from '../../components/Layout/icons';
-import { fetchCurrentUser, type CurrentUser } from '../../lib/user';
+import { useCurrentUser } from '../../lib/useCurrentUser';
 import ProfileHeader from './ProfileHeader';
 import styles from './ProfilePage.module.css';
 
 export default function ProfilePage() {
-  const [user, setUser] = useState<CurrentUser | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    fetchCurrentUser()
-      .then(setUser)
-      .finally(() => setLoading(false));
-  }, []);
-
-  if (loading) {
-    return <PageHeading title="Profile" />;
-  }
-
-  if (!user) {
-    return <PageHeading title="Profile" subtitle="You must be logged in to view this page." />;
-  }
+  const { user } = useCurrentUser();
 
   const watchlistLabel = user.plexUsername ? 'Plex Watchlist' : 'Watchlist';
 

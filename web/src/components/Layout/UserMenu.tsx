@@ -3,12 +3,13 @@
 // opens a panel with an avatar/name/email header above Profile/Settings/
 // Sign out items (Requests is omitted - Castrarium has no Requests feature
 // yet, Phase 3). The button itself and the panel header now show the real
-// signed-in user's avatar or initials, fetched via lib/user.ts.
-import { useEffect, useRef, useState } from 'react';
+// signed-in user's avatar or initials, via the shared CurrentUserContext
+// (AppShell guarantees one exists before this ever mounts - see #246).
+import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import useClickOutside from '../../hooks/useClickOutside';
 import { LogoutIcon, SettingsIcon, UserIcon } from './icons';
-import { fetchCurrentUser, type CurrentUser } from '../../lib/user';
+import { useCurrentUser } from '../../lib/useCurrentUser';
 import styles from './UserMenu.module.css';
 
 function initials(name: string, email: string): string {
@@ -25,14 +26,10 @@ function initials(name: string, email: string): string {
 
 export default function UserMenu() {
   const [open, setOpen] = useState(false);
-  const [user, setUser] = useState<CurrentUser | null>(null);
+  const { user } = useCurrentUser();
   const menuRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   useClickOutside(menuRef, () => setOpen(false));
-
-  useEffect(() => {
-    fetchCurrentUser().then(setUser);
-  }, []);
 
   const handleSignOut = async () => {
     await fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'include' });
@@ -40,8 +37,8 @@ export default function UserMenu() {
     navigate('/login');
   };
 
-  const displayName = user?.displayName || user?.email || '';
-  const showEmail = !!user && user.email && user.displayName !== user.email;
+  const displayName = user.displayName || user.email;
+  const showEmail = user.email && user.displayName !== user.email;
 
   return (
     <div className={styles.wrap} ref={menuRef}>
@@ -52,34 +49,30 @@ export default function UserMenu() {
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
-        {user?.avatar ? (
+        {user.avatar ? (
           <img src={user.avatar} alt="" className={styles.avatarImage} />
-        ) : user ? (
+        ) : (
           <span className={styles.avatarInitials} aria-hidden="true">
             {initials(user.displayName, user.email)}
           </span>
-        ) : (
-          <UserIcon className={styles.avatarIcon} />
         )}
       </button>
 
       {open && (
         <div className={styles.menu} role="menu">
-          {user && (
-            <div className={styles.menuHeader}>
-              {user.avatar ? (
-                <img src={user.avatar} alt="" className={styles.menuHeaderAvatarImage} />
-              ) : (
-                <span className={styles.menuHeaderAvatarInitials} aria-hidden="true">
-                  {initials(user.displayName, user.email)}
-                </span>
-              )}
-              <div className={styles.menuHeaderText}>
-                <span className={styles.menuHeaderName}>{displayName}</span>
-                {showEmail && <span className={styles.menuHeaderEmail}>{user.email}</span>}
-              </div>
+          <div className={styles.menuHeader}>
+            {user.avatar ? (
+              <img src={user.avatar} alt="" className={styles.menuHeaderAvatarImage} />
+            ) : (
+              <span className={styles.menuHeaderAvatarInitials} aria-hidden="true">
+                {initials(user.displayName, user.email)}
+              </span>
+            )}
+            <div className={styles.menuHeaderText}>
+              <span className={styles.menuHeaderName}>{displayName}</span>
+              {showEmail && <span className={styles.menuHeaderEmail}>{user.email}</span>}
             </div>
-          )}
+          </div>
           <Link to="/profile" className={styles.menuItem} role="menuitem" onClick={() => setOpen(false)}>
             <UserIcon className={styles.menuItemIcon} />
             Profile
