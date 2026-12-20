@@ -4,6 +4,24 @@
   gap: 8px;
 }
 
+.warningBanner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  border-radius: 8px;
+  border: 1px solid #a16207;
+  background: rgba(202, 138, 4, 0.12);
+  color: var(--shell-text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.warningBanner strong {
+  font-weight: 600;
+}
+
 .input {
   width: 100%;
   max-width: 320px;

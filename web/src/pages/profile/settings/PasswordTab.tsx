@@ -1,8 +1,9 @@
 // Ported from Seerr's src/components/UserProfile/UserSettings/
-// UserPasswordChange/index.tsx (MIT): moved verbatim from the old
-// single-page ProfilePage.tsx onto its own /profile/settings/password tab.
-// Current-password is hidden for Plex-only accounts (no password set yet),
-// same as before.
+// UserPasswordChange/index.tsx (MIT): moved onto its own
+// /profile/settings/password tab. Current-password is hidden for
+// Plex-only accounts (no password set yet); the description text and the
+// no-password-yet warning banner now match Seerr's exact copy, found
+// comparing against a live instance.
 import { useState, type FormEvent } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import SectionCard from '../../../components/Layout/SectionCard';
@@ -63,13 +64,18 @@ export default function PasswordTab() {
   return (
     <SectionCard
       title="Password"
-      description={
-        user.hasPassword
-          ? 'Change the password used to sign in locally.'
-          : 'Set a password to be able to sign in without Plex.'
-      }
+      description="This password is used for signing in with the Castrarium local login form. It is separate from your media server password."
     >
       <form onSubmit={handleSubmit}>
+        {!user.hasPassword && (
+          <div className={styles.warningBanner}>
+            <span>
+              Your account currently does not have a password set. Configure a password below to
+              enable sign-in as a &quot;local user&quot; using your email address.
+            </span>
+          </div>
+        )}
+
         {user.hasPassword && (
           <SettingsRow label="Current Password">
             <div className={styles.passwordWrap}>
@@ -115,7 +121,7 @@ export default function PasswordTab() {
             />
             <div className={styles.actions}>
               <button type="submit" className={styles.saveButton} disabled={isSubmitting}>
-                {isSubmitting ? 'Saving…' : 'Save'}
+                {isSubmitting ? 'Saving…' : 'Save Changes'}
               </button>
               {message && (
                 <span
