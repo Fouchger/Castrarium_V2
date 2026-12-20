@@ -20,6 +20,10 @@ stack, and working agreements.
   co-authors — including AI agents, credited with a `Co-Authored-By:` trailer. This is expected,
   not an exception.
 - A PR targets `dev`, never `main` directly.
+- PRs are merged with **squash and merge** only (the repo's merge-commit and rebase-merge options
+  are disabled) — `dev`/`main` stay a linear history, one commit per PR. The PR's commit
+  messages (including `Closes #N` and `Co-Authored-By:` trailers) carry into the squash commit,
+  so issue-linking and co-authorship credit still work. Branches auto-delete on merge.
 
 ## Issues and the Project board
 
