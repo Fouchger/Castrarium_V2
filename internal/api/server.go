@@ -50,6 +50,7 @@ func New(db *pgxpool.Pool, rdb *redis.Client, tmdbAPIKey string) http.Handler {
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Get("/status", s.handleStatus)
 		r.Get("/backdrops", s.handleBackdrops)
+		r.Get("/dashboard", s.handleDashboard)
 		s.mountAuth(r)
 		s.mountUsers(r)
 		s.mountSettings(r)
