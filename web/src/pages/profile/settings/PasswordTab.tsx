@@ -1,0 +1,133 @@
+// Ported from Seerr's src/components/UserProfile/UserSettings/
+// UserPasswordChange/index.tsx (MIT): moved verbatim from the old
+// single-page ProfilePage.tsx onto its own /profile/settings/password tab.
+// Current-password is hidden for Plex-only accounts (no password set yet),
+// same as before.
+import { useState, type FormEvent } from 'react';
+import { useOutletContext } from 'react-router-dom';
+import SectionCard from '../../../components/Layout/SectionCard';
+import SettingsRow from '../../../components/Layout/SettingsRow';
+import { EyeIcon, EyeOffIcon } from '../../../components/Layout/icons';
+import type { ProfileSettingsContext } from '../ProfileSettingsLayout';
+import styles from './FormControls.module.css';
+
+export default function PasswordTab() {
+  const { user, onUpdated } = useOutletContext<ProfileSettingsContext>();
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPasswords, setShowPasswords] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setMessage(null);
+
+    if (newPassword.length < 8) {
+      setMessage({ type: 'error', text: 'Password must be at least 8 characters long.' });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setMessage({ type: 'error', text: 'Passwords do not match.' });
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const response = await fetch('/api/v1/users/me/password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        setMessage({ type: 'error', text: body.error ?? 'Something went wrong while changing your password.' });
+        return;
+      }
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setMessage({ type: 'success', text: 'Password changed successfully!' });
+      onUpdated({ ...user, hasPassword: true });
+    } catch {
+      setMessage({ type: 'error', text: 'Something went wrong while changing your password.' });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const type = showPasswords ? 'text' : 'password';
+
+  return (
+    <SectionCard
+      title="Password"
+      description={
+        user.hasPassword
+          ? 'Change the password used to sign in locally.'
+          : 'Set a password to be able to sign in without Plex.'
+      }
+    >
+      <form onSubmit={handleSubmit}>
+        {user.hasPassword && (
+          <SettingsRow label="Current Password">
+            <div className={styles.passwordWrap}>
+              <input
+                type={type}
+                autoComplete="current-password"
+                className={styles.input}
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+              />
+            </div>
+          </SettingsRow>
+        )}
+
+        <SettingsRow label="New Password">
+          <div className={styles.passwordWrap}>
+            <input
+              type={type}
+              autoComplete="new-password"
+              className={styles.input}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+            />
+            <button
+              type="button"
+              className={styles.passwordToggle}
+              aria-label={showPasswords ? 'Hide passwords' : 'Show passwords'}
+              onClick={() => setShowPasswords((v) => !v)}
+            >
+              {showPasswords ? <EyeOffIcon /> : <EyeIcon />}
+            </button>
+          </div>
+        </SettingsRow>
+
+        <SettingsRow label="Confirm Password">
+          <div className={styles.fieldRow}>
+            <input
+              type={type}
+              autoComplete="new-password"
+              className={styles.input}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+            />
+            <div className={styles.actions}>
+              <button type="submit" className={styles.saveButton} disabled={isSubmitting}>
+                {isSubmitting ? 'Saving…' : 'Save'}
+              </button>
+              {message && (
+                <span
+                  className={`${styles.message} ${message.type === 'success' ? styles.messageSuccess : styles.messageError}`}
+                >
+                  {message.text}
+                </span>
+              )}
+            </div>
+          </div>
+        </SettingsRow>
+      </form>
+    </SectionCard>
+  );
+}

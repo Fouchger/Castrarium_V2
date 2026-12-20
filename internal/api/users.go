@@ -50,6 +50,10 @@ func (s *Server) handleUsersMe(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, publicUser(u))
 }
 
+// handleUsersUpdateMe also accepts an email change (Profile > Settings >
+// General, wiki UI/UX parity with Seerr's own General tab): validated
+// non-empty with a basic shape, 409 if another user already has it, same
+// pattern as handleUsersCreate's duplicate-email check.
 func (s *Server) handleUsersUpdateMe(w http.ResponseWriter, r *http.Request) {
 	u, ok := s.requireUser(w, r)
 	if !ok {
@@ -57,19 +61,38 @@ func (s *Server) handleUsersUpdateMe(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var body struct {
-		DisplayName string `json:"displayName"`
+		DisplayName string  `json:"displayName"`
+		Email       *string `json:"email"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "Invalid request body.")
 		return
 	}
 
-	if err := s.users.Update(r.Context(), u.ID, &body.DisplayName, nil); err != nil {
+	ctx := r.Context()
+	var email *string
+	if body.Email != nil {
+		trimmed := strings.TrimSpace(*body.Email)
+		if trimmed == "" || !strings.Contains(trimmed, "@") {
+			writeError(w, http.StatusBadRequest, "Please provide a valid email address.")
+			return
+		}
+		if existing, err := s.users.GetByEmail(ctx, trimmed); err == nil && existing.ID != u.ID {
+			writeError(w, http.StatusConflict, "A user with this email address already exists.")
+			return
+		}
+		email = &trimmed
+	}
+
+	if err := s.users.UpdateProfile(ctx, u.ID, &body.DisplayName, email, nil); err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to update profile.")
 		return
 	}
 
 	u.DisplayName = body.DisplayName
+	if email != nil {
+		u.Email = *email
+	}
 	writeJSON(w, http.StatusOK, publicUser(u))
 }
 

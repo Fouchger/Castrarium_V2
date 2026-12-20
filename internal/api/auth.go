@@ -47,15 +47,16 @@ func writeError(w http.ResponseWriter, status int, message string) {
 
 func publicUser(u *user.User) map[string]any {
 	return map[string]any{
-		"id":          u.ID,
-		"email":       u.Email,
-		"displayName": u.DisplayName,
-		"avatar":      u.Avatar,
-		"isAdmin":     u.IsAdmin,
-		"isOwner":     u.IsOwner,
-		"permissions": u.Permissions,
-		"hasPassword": u.PasswordHash != nil,
-		"createdAt":   u.CreatedAt,
+		"id":           u.ID,
+		"email":        u.Email,
+		"displayName":  u.DisplayName,
+		"avatar":       u.Avatar,
+		"isAdmin":      u.IsAdmin,
+		"isOwner":      u.IsOwner,
+		"permissions":  u.Permissions,
+		"hasPassword":  u.PasswordHash != nil,
+		"createdAt":    u.CreatedAt,
+		"plexUsername": u.PlexUsername,
 	}
 }
 
