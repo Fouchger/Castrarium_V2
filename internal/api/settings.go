@@ -47,11 +47,14 @@ func (s *Server) mountSettings(r chi.Router) {
 			r.Post("/notifications/{agentId}/test", s.handleNotificationAgentTest)
 			r.Get("/notifications/email/oauth/microsoft/start", s.handleMicrosoftOAuthStart)
 			r.Post("/notifications/email/oauth/microsoft/disconnect", s.handleMicrosoftOAuthDisconnect)
+			r.Get("/notifications/email/oauth/google/start", s.handleGoogleOAuthStart)
+			r.Post("/notifications/email/oauth/google/disconnect", s.handleGoogleOAuthDisconnect)
 		})
-		// The Microsoft OAuth callback (issue #232) is the one exception to
-		// this group's ManageSettings gate - see handleMicrosoftOAuthCallback's
-		// header comment for why.
+		// The Microsoft/Google OAuth callbacks (issues #232, #235) are the
+		// one exception to this group's ManageSettings gate - see
+		// handleMicrosoftOAuthCallback's header comment for why.
 		r.Get("/notifications/email/oauth/microsoft/callback", s.handleMicrosoftOAuthCallback)
+		r.Get("/notifications/email/oauth/google/callback", s.handleGoogleOAuthCallback)
 		r.Get("/about", scaffold("settings.about"))
 	})
 }
