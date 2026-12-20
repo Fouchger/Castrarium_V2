@@ -69,6 +69,14 @@ func (r *Repository) GetByPlexID(ctx context.Context, plexID string) (*User, err
 	return scanUser(row)
 }
 
+// GetOwner returns the instance's bootstrap owner, used to attribute
+// requests authenticated via the Castrarium API key (X-Api-Key) rather
+// than a session - see internal/api/middleware.go.
+func (r *Repository) GetOwner(ctx context.Context) (*User, error) {
+	row := r.db.QueryRow(ctx, `SELECT `+selectColumns+` FROM users WHERE is_owner = TRUE LIMIT 1`)
+	return scanUser(row)
+}
+
 func (r *Repository) Count(ctx context.Context) (int, error) {
 	var n int
 	if err := r.db.QueryRow(ctx, `SELECT count(*) FROM users`).Scan(&n); err != nil {

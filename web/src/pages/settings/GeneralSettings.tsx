@@ -4,6 +4,7 @@ import SectionCard from '../../components/Layout/SectionCard';
 import SettingsRow from '../../components/Layout/SettingsRow';
 import { fetchCurrentUser } from '../../lib/user';
 import { hasPermission, Permission } from '../../lib/permissions';
+import ApiKeySetting from './ApiKeySetting';
 import ApplicationSettings from './ApplicationSettings';
 import ThemeSetting from './ThemeSetting';
 import TmdbApiKeySetting from './TmdbApiKeySetting';
@@ -29,6 +30,12 @@ export default function GeneralSettings() {
           <SectionCard title="Application" description="App-wide name and URL, shown throughout Castrarium.">
             <SettingsRow label="Application Title & URL" description="The URL is used when building links back to this instance, e.g. in future notifications.">
               <ApplicationSettings />
+            </SettingsRow>
+            <SettingsRow
+              label="API Key"
+              description="Authenticates external tools as this Castrarium instance. Regenerating invalidates the old key immediately."
+            >
+              <ApiKeySetting />
             </SettingsRow>
           </SectionCard>
         )}
