@@ -27,8 +27,20 @@ func New(apiKey string) *Client {
 	return &Client{apiKey: apiKey, http: http.DefaultClient}
 }
 
-func (c *Client) Enabled() bool {
-	return c.apiKey != ""
+// Enabled reports whether TMDB calls can be made: either this Client has
+// a key from the TMDB_API_KEY env var, or overrideKey (typically the
+// admin-configured Settings > General key) is non-empty.
+func (c *Client) Enabled(overrideKey string) bool {
+	return overrideKey != "" || c.apiKey != ""
+}
+
+// resolveKey prefers overrideKey (the admin-configured Settings > General
+// key, when set) over the env var this Client was constructed with.
+func (c *Client) resolveKey(overrideKey string) string {
+	if overrideKey != "" {
+		return overrideKey
+	}
+	return c.apiKey
 }
 
 type trendingResult struct {
@@ -43,12 +55,13 @@ type trendingResponse struct {
 // TrendingBackdrops returns this week's trending movies/TV's backdrop
 // image paths (e.g. "/abc123.jpg" - the caller prefixes with TMDB's image
 // CDN base URL), skipping any without one.
-func (c *Client) TrendingBackdrops(ctx context.Context) ([]string, error) {
-	if !c.Enabled() {
+func (c *Client) TrendingBackdrops(ctx context.Context, overrideKey string) ([]string, error) {
+	key := c.resolveKey(overrideKey)
+	if key == "" {
 		return nil, fmt.Errorf("tmdb: no API key configured")
 	}
 
-	u := fmt.Sprintf("%s/trending/all/week?%s", baseURL, url.Values{"api_key": {c.apiKey}}.Encode())
+	u := fmt.Sprintf("%s/trending/all/week?%s", baseURL, url.Values{"api_key": {key}}.Encode())
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {

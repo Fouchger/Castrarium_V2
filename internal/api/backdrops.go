@@ -8,12 +8,22 @@ package api
 import "net/http"
 
 func (s *Server) handleBackdrops(w http.ResponseWriter, r *http.Request) {
-	if !s.tmdb.Enabled() {
+	ctx := r.Context()
+
+	// An admin-configured key (Settings > General) takes priority over
+	// the TMDB_API_KEY env var, so self-hosters can set their own key
+	// through the UI instead of editing deployment files - see #27/#28.
+	var overrideKey string
+	if g, err := s.settings.GetGeneral(ctx); err == nil {
+		overrideKey = g.TMDBAPIKey
+	}
+
+	if !s.tmdb.Enabled(overrideKey) {
 		writeJSON(w, http.StatusOK, []string{})
 		return
 	}
 
-	backdrops, err := s.tmdb.TrendingBackdrops(r.Context())
+	backdrops, err := s.tmdb.TrendingBackdrops(ctx, overrideKey)
 	if err != nil {
 		writeJSON(w, http.StatusOK, []string{})
 		return
