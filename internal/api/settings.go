@@ -45,15 +45,17 @@ func (s *Server) mountSettings(r chi.Router) {
 			r.Get("/notifications/{agentId}", s.handleNotificationAgentGet)
 			r.Put("/notifications/{agentId}", s.handleNotificationAgentPut)
 			r.Post("/notifications/{agentId}/test", s.handleNotificationAgentTest)
-			r.Get("/notifications/email/oauth/microsoft/start", s.handleMicrosoftOAuthStart)
+			r.Post("/notifications/email/oauth/microsoft/device/start", s.handleMicrosoftOAuthDeviceStart)
+			r.Post("/notifications/email/oauth/microsoft/device/poll", s.handleMicrosoftOAuthDevicePoll)
 			r.Post("/notifications/email/oauth/microsoft/disconnect", s.handleMicrosoftOAuthDisconnect)
 			r.Get("/notifications/email/oauth/google/start", s.handleGoogleOAuthStart)
 			r.Post("/notifications/email/oauth/google/disconnect", s.handleGoogleOAuthDisconnect)
 		})
-		// The Microsoft/Google OAuth callbacks (issues #232, #235) are the
-		// one exception to this group's ManageSettings gate - see
-		// handleMicrosoftOAuthCallback's header comment for why.
-		r.Get("/notifications/email/oauth/microsoft/callback", s.handleMicrosoftOAuthCallback)
+		// Google's OAuth callback (issue #235) is the one exception to this
+		// group's ManageSettings gate - see handleGoogleOAuthCallback's
+		// header comment for why. Microsoft's device code flow (issue #237)
+		// has no browser callback at all - start/poll/disconnect are all
+		// ordinary ManageSettings-gated JSON endpoints above.
 		r.Get("/notifications/email/oauth/google/callback", s.handleGoogleOAuthCallback)
 		r.Get("/about", scaffold("settings.about"))
 	})

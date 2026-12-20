@@ -15,19 +15,32 @@
 // Authentication Method (issue #232/#235, no Seerr equivalent - see
 // THIRD_PARTY_LICENSES/seerr/NOTICE.md): a "Password" | "Microsoft Account
 // (OAuth2)" | "Google Account (OAuth2)" toggle above the SMTP Username/
-// Password fields. The Connect button drives emailOAuth.ts's popup flow
-// against the backend's PKCE authorization-code endpoints (internal/api/
-// oauth_microsoft.go, oauth_google.go) and is disabled until the saved
-// config's oauthClientId (and, for Google, oauthClientSecret) matches
+// Password fields.
+//
+// Google's Connect button drives emailOAuth.ts's popup flow against the
+// backend's PKCE authorization-code endpoints (oauth_google.go) and is
+// disabled until the saved config's oauthClientId/oauthClientSecret match
 // what's currently typed, since the backend's /start endpoint reads the
-// saved config, not the in-form value. Google's flow needs a Client Secret
-// too - unlike Microsoft, Google's OAuth2 implementation requires one even
-// with PKCE (see oauth_google.go's header comment for why, confirmed
-// against Google's own documentation rather than assumed).
-import { useEffect, useState } from 'react';
+// saved config, not the in-form value. Google needs a Client Secret even
+// with PKCE (confirmed against Google's own documentation, see
+// oauth_google.go's header comment) - Microsoft does not.
+//
+// Microsoft's Connect button instead drives the device code flow
+// (oauth_microsoft.go, redesigned for issue #237 after a personal Outlook
+// account couldn't register its own Azure AD app at all - see that file's
+// header comment): there is nothing for the admin to type or save first,
+// just a "go to microsoft.com/devicelogin and enter this code" panel while
+// this component polls the backend until sign-in completes.
+import { useEffect, useRef, useState } from 'react';
 import SectionCard from '../../../components/Layout/SectionCard';
 import SettingsRow from '../../../components/Layout/SettingsRow';
-import { connectOAuthAccount, type OAuthProvider } from '../../../lib/emailOAuth';
+import {
+  connectGoogleAccount,
+  pollMicrosoftDeviceFlow,
+  startMicrosoftDeviceFlow,
+  type MicrosoftDeviceStart,
+  type OAuthProvider,
+} from '../../../lib/emailOAuth';
 import inputStyles from '../TmdbApiKeySetting.module.css';
 import AgentActions from './AgentActions';
 import SecretField from './SecretField';
@@ -54,7 +67,6 @@ interface EmailConfig extends Record<string, unknown> {
   oauthProvider: OAuthProvider;
   oauthClientId: string;
   oauthClientSecret: string;
-  oauthTenant: string;
   oauthAccount: string;
   oauthRefreshToken: string;
   oauthAccessToken: string;
@@ -82,7 +94,6 @@ const defaults: EmailConfig = {
   oauthProvider: 'microsoft',
   oauthClientId: '',
   oauthClientSecret: '',
-  oauthTenant: 'common',
   oauthAccount: '',
   oauthRefreshToken: '',
   oauthAccessToken: '',
@@ -122,6 +133,9 @@ export default function EmailTab() {
   const [savedClientSecret, setSavedClientSecret] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [connectError, setConnectError] = useState<string | null>(null);
+  const [device, setDevice] = useState<MicrosoftDeviceStart | null>(null);
+  const pollTimer = useRef<number | undefined>(undefined);
+  const pollDeadline = useRef<number>(0);
 
   useEffect(() => {
     fetch('/api/v1/settings/general', { credentials: 'include' })
@@ -130,9 +144,10 @@ export default function EmailTab() {
       .catch(() => undefined);
   }, []);
 
-  // Tracks what's actually SAVED (vs. typed-but-unsaved) so the Connect
-  // button can be disabled until they match - the backend's /start
-  // endpoint reads the saved Email config, not the current form value.
+  // Tracks what's actually SAVED (vs. typed-but-unsaved) so Google's
+  // Connect button can be disabled until they match - its /start endpoint
+  // reads the saved Email config, not the current form value. Microsoft's
+  // device flow needs nothing saved first, so this only matters for Google.
   useEffect(() => {
     if (!loading) {
       setSavedClientId(config.oauthClientId);
@@ -148,17 +163,24 @@ export default function EmailTab() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [saveStatus]);
 
+  // Stop polling if the component unmounts mid-flow (e.g. navigating away).
+  useEffect(() => {
+    return () => {
+      if (pollTimer.current) window.clearTimeout(pollTimer.current);
+    };
+  }, []);
+
   if (loading) return null;
 
   const redirectUri = appUrl
-    ? `${appUrl.replace(/\/+$/, '')}/api/v1/settings/notifications/email/oauth/${config.oauthProvider}/callback`
-    : `<this instance's own app URL>/api/v1/settings/notifications/email/oauth/${config.oauthProvider}/callback`;
+    ? `${appUrl.replace(/\/+$/, '')}/api/v1/settings/notifications/email/oauth/google/callback`
+    : "<this instance's own app URL>/api/v1/settings/notifications/email/oauth/google/callback";
 
-  async function handleConnect() {
+  async function handleGoogleConnect() {
     setConnecting(true);
     setConnectError(null);
     try {
-      await connectOAuthAccount(config.oauthProvider);
+      await connectGoogleAccount();
     } catch (err) {
       setConnectError(err instanceof Error ? err.message : 'Unable to connect.');
       setConnecting(false);
@@ -178,6 +200,58 @@ export default function EmailTab() {
     }
   }
 
+  function stopMicrosoftPoll() {
+    if (pollTimer.current) {
+      window.clearTimeout(pollTimer.current);
+      pollTimer.current = undefined;
+    }
+  }
+
+  async function pollMicrosoft(deviceCode: string, intervalSeconds: number) {
+    if (Date.now() > pollDeadline.current) {
+      setConnectError('This sign-in code has expired. Please try connecting your Microsoft account again.');
+      setDevice(null);
+      setConnecting(false);
+      return;
+    }
+    const result = await pollMicrosoftDeviceFlow(deviceCode);
+    if (result.status === 'pending') {
+      const nextInterval = result.slowDown ? intervalSeconds + 5 : intervalSeconds;
+      pollTimer.current = window.setTimeout(() => pollMicrosoft(deviceCode, nextInterval), nextInterval * 1000);
+      return;
+    }
+    if (result.status === 'connected') {
+      setField('oauthAccount', result.account);
+      setDevice(null);
+      setConnecting(false);
+      return;
+    }
+    setConnectError(result.error);
+    setDevice(null);
+    setConnecting(false);
+  }
+
+  async function handleMicrosoftConnect() {
+    setConnecting(true);
+    setConnectError(null);
+    setDevice(null);
+    try {
+      const start = await startMicrosoftDeviceFlow();
+      setDevice(start);
+      pollDeadline.current = Date.now() + start.expiresIn * 1000;
+      pollTimer.current = window.setTimeout(() => pollMicrosoft(start.deviceCode, start.interval), start.interval * 1000);
+    } catch (err) {
+      setConnectError(err instanceof Error ? err.message : 'Unable to connect.');
+      setConnecting(false);
+    }
+  }
+
+  function handleMicrosoftCancel() {
+    stopMicrosoftPoll();
+    setDevice(null);
+    setConnecting(false);
+  }
+
   async function handleDisconnect() {
     const res = await fetch(`/api/v1/settings/notifications/email/oauth/${config.oauthProvider}/disconnect`, {
       method: 'POST',
@@ -191,13 +265,11 @@ export default function EmailTab() {
     }
   }
 
-  const canConnect =
-    config.oauthProvider === 'google'
-      ? config.oauthClientId.trim() !== '' &&
-        config.oauthClientSecret.trim() !== '' &&
-        config.oauthClientId === savedClientId &&
-        config.oauthClientSecret === savedClientSecret
-      : config.oauthClientId.trim() !== '' && config.oauthClientId === savedClientId;
+  const canConnectGoogle =
+    config.oauthClientId.trim() !== '' &&
+    config.oauthClientSecret.trim() !== '' &&
+    config.oauthClientId === savedClientId &&
+    config.oauthClientSecret === savedClientSecret;
 
   return (
     <SectionCard
@@ -344,70 +416,56 @@ export default function EmailTab() {
                 <button
                   type="button"
                   className={inputStyles.save}
-                  onClick={handleConnect}
-                  disabled={!canConnect || connecting}
-                  title={canConnect ? undefined : 'Save Changes first'}
+                  onClick={handleGoogleConnect}
+                  disabled={!canConnectGoogle || connecting}
+                  title={canConnectGoogle ? undefined : 'Save Changes first'}
                 >
                   {connecting ? 'Connecting…' : 'Connect Google Account'}
                 </button>
-                {!canConnect && <span className={inputStyles.status}>Save Changes first</span>}
+                {!canConnectGoogle && <span className={inputStyles.status}>Save Changes first</span>}
                 {connectError && <span className={`${inputStyles.status} ${inputStyles.statusError}`}>{connectError}</span>}
               </div>
             )}
           </SettingsRow>
         </>
       ) : (
-        <>
-          <SettingsRow
-            label="Microsoft OAuth Client ID"
-            description={
-              <>
-                Register a free app at{' '}
-                <a href="https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noreferrer">
-                  Azure Portal &gt; App registrations
+        <SettingsRow
+          label="Microsoft Account"
+          description="No setup needed - Castrarium uses its own shared sign-in app. Click Connect, then finish sign-in at the link shown."
+        >
+          {config.oauthAccount ? (
+            <div className={inputStyles.inputWrap}>
+              <span>Connected as {config.oauthAccount}</span>
+              <button type="button" className={inputStyles.save} onClick={handleDisconnect}>
+                Disconnect
+              </button>
+            </div>
+          ) : device ? (
+            <div className={inputStyles.inputWrap} style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 8 }}>
+              <p>
+                Go to{' '}
+                <a href={device.verificationUri} target="_blank" rel="noreferrer">
+                  {device.verificationUri}
                 </a>{' '}
-                - set it as a public client with redirect URI <code>{redirectUri}</code>, enable &quot;Allow public client flows&quot;,
-                and add the SMTP.Send delegated permission under Office 365 Exchange Online. No client secret is needed.
-              </>
-            }
-          >
-            <input
-              className={inputStyles.input}
-              value={config.oauthClientId}
-              onChange={(e) => setField('oauthClientId', e.target.value)}
-            />
-          </SettingsRow>
-          <SettingsRow
-            label="Tenant"
-            description='"common" for both personal and work/school accounts, "consumers" for personal accounts only, "organizations" for work/school accounts only, or a specific tenant ID.'
-          >
-            <input className={inputStyles.input} value={config.oauthTenant} onChange={(e) => setField('oauthTenant', e.target.value)} />
-          </SettingsRow>
-          <SettingsRow label="Microsoft Account">
-            {config.oauthAccount ? (
+                and enter this code:
+              </p>
+              <code style={{ fontSize: '1.25rem', fontWeight: 600, letterSpacing: '0.1em' }}>{device.userCode}</code>
               <div className={inputStyles.inputWrap}>
-                <span>Connected as {config.oauthAccount}</span>
-                <button type="button" className={inputStyles.save} onClick={handleDisconnect}>
-                  Disconnect
+                <span className={inputStyles.status}>Waiting for sign-in…</span>
+                <button type="button" className={inputStyles.save} onClick={handleMicrosoftCancel}>
+                  Cancel
                 </button>
               </div>
-            ) : (
-              <div className={inputStyles.inputWrap}>
-                <button
-                  type="button"
-                  className={inputStyles.save}
-                  onClick={handleConnect}
-                  disabled={!canConnect || connecting}
-                  title={canConnect ? undefined : 'Save Changes first'}
-                >
-                  {connecting ? 'Connecting…' : 'Connect Microsoft Account'}
-                </button>
-                {!canConnect && <span className={inputStyles.status}>Save Changes first</span>}
-                {connectError && <span className={`${inputStyles.status} ${inputStyles.statusError}`}>{connectError}</span>}
-              </div>
-            )}
-          </SettingsRow>
-        </>
+            </div>
+          ) : (
+            <div className={inputStyles.inputWrap}>
+              <button type="button" className={inputStyles.save} onClick={handleMicrosoftConnect} disabled={connecting}>
+                {connecting ? 'Starting…' : 'Connect Microsoft Account'}
+              </button>
+              {connectError && <span className={`${inputStyles.status} ${inputStyles.statusError}`}>{connectError}</span>}
+            </div>
+          )}
+        </SettingsRow>
       )}
 
       <SettingsRow label="PGP Private Key" note="Advanced" description="Sign encrypted email messages using OpenPGP.">
