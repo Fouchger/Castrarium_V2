@@ -42,12 +42,12 @@
 // Phase 3 (Search & Request) and the Issues system don't exist yet, so
 // there's nothing to wire these agents to.
 //
-// sendEmailTest has no OAuth2/"Modern Auth" support - only classic
-// username/password SMTP AUTH. Outlook.com and Microsoft 365 require
-// OAuth2 for SMTP and reject basic auth outright, so Email notifications
-// can't be configured against those providers yet - tracked as #232. Gmail/
-// Google Workspace (an App Password) and most self-hosted/other providers
-// work fine with basic auth.
+// sendEmailTest supports real OAuth2/"Modern Auth" for Outlook.com and
+// Microsoft 365 as of #232 (authMethod == "oauth2", AUTH XOAUTH2 - see
+// oauth_microsoft.go), alongside the original classic username/password
+// SMTP AUTH PLAIN path (authMethod == "password", the default). OAuth2
+// support is Microsoft-only for now; Gmail/Google Workspace still uses an
+// App Password over basic auth, which works fine as-is.
 package api
 
 import (
@@ -224,7 +224,15 @@ func (s *Server) handleNotificationAgentTest(w http.ResponseWriter, r *http.Requ
 	case "webhook":
 		sendErr = sendWebhookTest(ctx, body, testSubject, testMessage)
 	case "email":
-		sendErr = sendEmailTest(ctx, body, testSubject, testMessage, u.Email)
+		if strField(body, "authMethod") == "oauth2" {
+			if err := s.ensureEmailOAuthAccessToken(ctx, body); err != nil {
+				sendErr = err
+			} else {
+				sendErr = sendEmailTest(ctx, body, testSubject, testMessage, u.Email)
+			}
+		} else {
+			sendErr = sendEmailTest(ctx, body, testSubject, testMessage, u.Email)
+		}
 	case "webpush":
 		sendErr = fmt.Errorf("Web Push test-send needs a VAPID keypair and a browser push subscription, neither of which exists in Castrarium yet - tracked in a separate issue linked from #31")
 	default:
@@ -599,7 +607,16 @@ func sendEmailTest(ctx context.Context, cfg map[string]any, subject, message, to
 		}
 	}
 
-	if authUser := strField(cfg, "authUser"); authUser != "" {
+	if strField(cfg, "authMethod") == "oauth2" {
+		account := strField(cfg, "oauthAccount")
+		accessToken := strField(cfg, "oauthAccessToken")
+		if account == "" || accessToken == "" {
+			return fmt.Errorf("Microsoft sign-in has expired or been revoked - reconnect your account")
+		}
+		if err := client.Auth(&xoauth2Auth{username: account, accessToken: accessToken}); err != nil {
+			return fmt.Errorf("SMTP authentication failed: %w", err)
+		}
+	} else if authUser := strField(cfg, "authUser"); authUser != "" {
 		auth := smtp.PlainAuth("", authUser, strField(cfg, "authPass"), host)
 		if err := client.Auth(auth); err != nil {
 			return fmt.Errorf("SMTP authentication failed: %w", err)

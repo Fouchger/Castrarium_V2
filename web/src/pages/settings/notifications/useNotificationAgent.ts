@@ -62,6 +62,25 @@ export function useNotificationAgent<T extends Record<string, unknown>>(agentId:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agentId, config]);
 
+  // A test-send can mutate server-side state behind the scenes - notably
+  // Email's OAuth2 path (#232), which may refresh (and Microsoft may
+  // rotate) the stored access/refresh token as a side effect of testing.
+  // Re-syncing from GET after every test, success or failure, keeps local
+  // state from going stale and sending an already-superseded refresh
+  // token on a second Test click.
+  const refetch = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/v1/settings/notifications/${agentId}`, { credentials: 'include' });
+      if (res.ok) {
+        const data: Partial<T> = await res.json();
+        setConfig((prev) => ({ ...prev, ...data }));
+      }
+    } catch {
+      // Best-effort - a failed refetch just leaves local state as-is.
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [agentId]);
+
   const test = useCallback(async () => {
     setTestStatus('testing');
     setTestError(null);
@@ -73,6 +92,7 @@ export function useNotificationAgent<T extends Record<string, unknown>>(agentId:
         body: JSON.stringify(config),
       });
       const body = await response.json().catch(() => ({}));
+      await refetch();
       if (!response.ok || !body.success) {
         setTestError(body.error ?? 'Unable to send test notification.');
         setTestStatus('error');
@@ -84,7 +104,7 @@ export function useNotificationAgent<T extends Record<string, unknown>>(agentId:
       setTestStatus('error');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [agentId, config]);
+  }, [agentId, config, refetch]);
 
   return { config, setField, loading, save, saveStatus, saveError, test, testStatus, testError };
 }
