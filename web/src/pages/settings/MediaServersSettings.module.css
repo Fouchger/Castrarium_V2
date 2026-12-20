@@ -71,3 +71,16 @@
   color: var(--shell-muted);
   border-top: 1px solid var(--shell-border);
 }
+
+.scanPlaceholder {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px;
+  background: var(--shell-input-bg);
+  border-radius: 8px;
+  margin: 0 20px 8px;
+  color: var(--shell-muted);
+  font-size: 13px;
+}

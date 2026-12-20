@@ -126,6 +126,7 @@ type MediaServers struct {
 	PlexIP         string
 	PlexPort       int
 	PlexUseSSL     bool
+	PlexWebAppURL  string
 	PlexMachineID  string
 	PlexServerName string
 	PlexLibraries  []MediaServerLibrary
@@ -134,6 +135,13 @@ type MediaServers struct {
 	JellyfinAPIKey     string
 	JellyfinServerName string
 	JellyfinLibraries  []MediaServerLibrary
+
+	TautulliHostname    string
+	TautulliPort        int
+	TautulliUseSSL      bool
+	TautulliURLBase     string
+	TautulliAPIKey      string
+	TautulliExternalURL string
 }
 
 func unmarshalLibraries(raw []byte) ([]MediaServerLibrary, error) {
@@ -152,11 +160,13 @@ func (r *Repository) GetMediaServers(ctx context.Context) (*MediaServers, error)
 	var m MediaServers
 	var plexLibs, jellyfinLibs []byte
 	err := r.db.QueryRow(ctx, `
-		SELECT media_server_type, plex_ip, plex_port, plex_use_ssl, plex_machine_id, plex_server_name, plex_libraries,
-		       jellyfin_url, jellyfin_api_key, jellyfin_server_name, jellyfin_libraries
+		SELECT media_server_type, plex_ip, plex_port, plex_use_ssl, plex_web_app_url, plex_machine_id, plex_server_name, plex_libraries,
+		       jellyfin_url, jellyfin_api_key, jellyfin_server_name, jellyfin_libraries,
+		       tautulli_hostname, tautulli_port, tautulli_use_ssl, tautulli_url_base, tautulli_api_key, tautulli_external_url
 		FROM app_settings WHERE id = TRUE`).
-		Scan(&m.Type, &m.PlexIP, &m.PlexPort, &m.PlexUseSSL, &m.PlexMachineID, &m.PlexServerName, &plexLibs,
-			&m.JellyfinURL, &m.JellyfinAPIKey, &m.JellyfinServerName, &jellyfinLibs)
+		Scan(&m.Type, &m.PlexIP, &m.PlexPort, &m.PlexUseSSL, &m.PlexWebAppURL, &m.PlexMachineID, &m.PlexServerName, &plexLibs,
+			&m.JellyfinURL, &m.JellyfinAPIKey, &m.JellyfinServerName, &jellyfinLibs,
+			&m.TautulliHostname, &m.TautulliPort, &m.TautulliUseSSL, &m.TautulliURLBase, &m.TautulliAPIKey, &m.TautulliExternalURL)
 	if err != nil {
 		return nil, err
 	}
@@ -170,39 +180,108 @@ func (r *Repository) GetMediaServers(ctx context.Context) (*MediaServers, error)
 	return &m, nil
 }
 
-// UpdateMediaServers applies a partial update: only non-nil fields are
-// set, same partial-update discipline as UpdateGeneral, so the server-type
-// selector, the Plex connect action, and the Jellyfin/Emby save action
-// never blank each other's fields.
-func (r *Repository) UpdateMediaServers(ctx context.Context, mediaServerType, plexIP *string, plexPort *int, plexUseSSL *bool, jellyfinURL, jellyfinAPIKey *string) error {
-	if mediaServerType != nil {
-		if _, err := r.db.Exec(ctx, `UPDATE app_settings SET media_server_type = $1 WHERE id = TRUE`, *mediaServerType); err != nil {
-			return err
+// MediaServersUpdate is a partial update for UpdateMediaServers: only
+// non-nil fields are set, same partial-update discipline as UpdateGeneral,
+// so the server-type selector, the Plex connect action, and the
+// Jellyfin/Emby save action never blank each other's fields.
+type MediaServersUpdate struct {
+	Type           *string
+	PlexIP         *string
+	PlexPort       *int
+	PlexUseSSL     *bool
+	PlexWebAppURL  *string
+	JellyfinURL    *string
+	JellyfinAPIKey *string
+}
+
+func (r *Repository) UpdateMediaServers(ctx context.Context, u MediaServersUpdate) error {
+	fields := []struct {
+		column string
+		value  any
+	}{
+		{"media_server_type", u.Type},
+		{"plex_ip", u.PlexIP},
+		{"plex_port", u.PlexPort},
+		{"plex_use_ssl", u.PlexUseSSL},
+		{"plex_web_app_url", u.PlexWebAppURL},
+		{"jellyfin_url", u.JellyfinURL},
+		{"jellyfin_api_key", u.JellyfinAPIKey},
+	}
+	for _, f := range fields {
+		switch v := f.value.(type) {
+		case *string:
+			if v == nil {
+				continue
+			}
+			if _, err := r.db.Exec(ctx, `UPDATE app_settings SET `+f.column+` = $1 WHERE id = TRUE`, *v); err != nil {
+				return err
+			}
+		case *int:
+			if v == nil {
+				continue
+			}
+			if _, err := r.db.Exec(ctx, `UPDATE app_settings SET `+f.column+` = $1 WHERE id = TRUE`, *v); err != nil {
+				return err
+			}
+		case *bool:
+			if v == nil {
+				continue
+			}
+			if _, err := r.db.Exec(ctx, `UPDATE app_settings SET `+f.column+` = $1 WHERE id = TRUE`, *v); err != nil {
+				return err
+			}
 		}
 	}
-	if plexIP != nil {
-		if _, err := r.db.Exec(ctx, `UPDATE app_settings SET plex_ip = $1 WHERE id = TRUE`, *plexIP); err != nil {
-			return err
-		}
+	return nil
+}
+
+// TautulliUpdate is a partial update for UpdateTautulli, same discipline as
+// MediaServersUpdate. Tautulli (issue #29/#30) is persistence-only, same
+// as Seerr's own Tautulli save action - no live connection test.
+type TautulliUpdate struct {
+	Hostname    *string
+	Port        *int
+	UseSSL      *bool
+	URLBase     *string
+	APIKey      *string
+	ExternalURL *string
+}
+
+func (r *Repository) UpdateTautulli(ctx context.Context, u TautulliUpdate) error {
+	fields := []struct {
+		column string
+		value  any
+	}{
+		{"tautulli_hostname", u.Hostname},
+		{"tautulli_port", u.Port},
+		{"tautulli_use_ssl", u.UseSSL},
+		{"tautulli_url_base", u.URLBase},
+		{"tautulli_api_key", u.APIKey},
+		{"tautulli_external_url", u.ExternalURL},
 	}
-	if plexPort != nil {
-		if _, err := r.db.Exec(ctx, `UPDATE app_settings SET plex_port = $1 WHERE id = TRUE`, *plexPort); err != nil {
-			return err
-		}
-	}
-	if plexUseSSL != nil {
-		if _, err := r.db.Exec(ctx, `UPDATE app_settings SET plex_use_ssl = $1 WHERE id = TRUE`, *plexUseSSL); err != nil {
-			return err
-		}
-	}
-	if jellyfinURL != nil {
-		if _, err := r.db.Exec(ctx, `UPDATE app_settings SET jellyfin_url = $1 WHERE id = TRUE`, *jellyfinURL); err != nil {
-			return err
-		}
-	}
-	if jellyfinAPIKey != nil {
-		if _, err := r.db.Exec(ctx, `UPDATE app_settings SET jellyfin_api_key = $1 WHERE id = TRUE`, *jellyfinAPIKey); err != nil {
-			return err
+	for _, f := range fields {
+		switch v := f.value.(type) {
+		case *string:
+			if v == nil {
+				continue
+			}
+			if _, err := r.db.Exec(ctx, `UPDATE app_settings SET `+f.column+` = $1 WHERE id = TRUE`, *v); err != nil {
+				return err
+			}
+		case *int:
+			if v == nil {
+				continue
+			}
+			if _, err := r.db.Exec(ctx, `UPDATE app_settings SET `+f.column+` = $1 WHERE id = TRUE`, *v); err != nil {
+				return err
+			}
+		case *bool:
+			if v == nil {
+				continue
+			}
+			if _, err := r.db.Exec(ctx, `UPDATE app_settings SET `+f.column+` = $1 WHERE id = TRUE`, *v); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

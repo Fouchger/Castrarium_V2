@@ -62,6 +62,17 @@ ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS jellyfin_url TEXT NOT NULL DEF
 ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS jellyfin_api_key TEXT NOT NULL DEFAULT '';
 ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS jellyfin_server_name TEXT NOT NULL DEFAULT '';
 ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS jellyfin_libraries JSONB NOT NULL DEFAULT '[]';
+ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS plex_web_app_url TEXT NOT NULL DEFAULT '';
+
+-- Tautulli (optional, Plex-only, configured alongside Plex on Seerr's own
+-- Plex settings page): watch-history stats for Plex media. Persistence
+-- only, same as Seerr's own save action - no live connection test.
+ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS tautulli_hostname TEXT NOT NULL DEFAULT '';
+ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS tautulli_port INTEGER NOT NULL DEFAULT 8181;
+ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS tautulli_use_ssl BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS tautulli_url_base TEXT NOT NULL DEFAULT '';
+ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS tautulli_api_key TEXT NOT NULL DEFAULT '';
+ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS tautulli_external_url TEXT NOT NULL DEFAULT '';
 `
 	if _, err := pool.Exec(ctx, schema); err != nil {
 		return fmt.Errorf("applying schema: %w", err)

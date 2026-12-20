@@ -68,9 +68,19 @@ type plexSettingsResponse struct {
 	IP         string                       `json:"ip"`
 	Port       int                          `json:"port"`
 	UseSSL     bool                         `json:"useSsl"`
+	WebAppURL  string                       `json:"webAppUrl"`
 	MachineID  string                       `json:"machineId"`
 	ServerName string                       `json:"serverName"`
 	Libraries  []mediaServerLibraryResponse `json:"libraries"`
+}
+
+type tautulliSettingsResponse struct {
+	Hostname    string `json:"hostname"`
+	Port        int    `json:"port"`
+	UseSSL      bool   `json:"useSsl"`
+	URLBase     string `json:"urlBase"`
+	APIKey      string `json:"apiKey"`
+	ExternalURL string `json:"externalUrl"`
 }
 
 type jellyfinSettingsResponse struct {
@@ -86,6 +96,7 @@ type mediaServersResponseBody struct {
 	MediaServerType string                   `json:"mediaServerType"`
 	Plex            plexSettingsResponse     `json:"plex"`
 	Jellyfin        jellyfinSettingsResponse `json:"jellyfin"`
+	Tautulli        tautulliSettingsResponse `json:"tautulli"`
 }
 
 func buildMediaServersResponse(m *settings.MediaServers) mediaServersResponseBody {
@@ -95,6 +106,7 @@ func buildMediaServersResponse(m *settings.MediaServers) mediaServersResponseBod
 			IP:         m.PlexIP,
 			Port:       m.PlexPort,
 			UseSSL:     m.PlexUseSSL,
+			WebAppURL:  m.PlexWebAppURL,
 			MachineID:  m.PlexMachineID,
 			ServerName: m.PlexServerName,
 			Libraries:  mediaServerLibrariesResponse(m.PlexLibraries),
@@ -106,6 +118,14 @@ func buildMediaServersResponse(m *settings.MediaServers) mediaServersResponseBod
 			Libraries:   mediaServerLibrariesResponse(m.JellyfinLibraries),
 			Connectable: false,
 			Note:        noJellyfinClientNote,
+		},
+		Tautulli: tautulliSettingsResponse{
+			Hostname:    m.TautulliHostname,
+			Port:        m.TautulliPort,
+			UseSSL:      m.TautulliUseSSL,
+			URLBase:     m.TautulliURLBase,
+			APIKey:      m.TautulliAPIKey,
+			ExternalURL: m.TautulliExternalURL,
 		},
 	}
 }
@@ -120,9 +140,10 @@ func (s *Server) handleMediaServersGet(w http.ResponseWriter, r *http.Request) {
 }
 
 type mediaServersPlexUpdate struct {
-	IP     *string `json:"ip"`
-	Port   *int    `json:"port"`
-	UseSSL *bool   `json:"useSsl"`
+	IP        *string `json:"ip"`
+	Port      *int    `json:"port"`
+	UseSSL    *bool   `json:"useSsl"`
+	WebAppURL *string `json:"webAppUrl"`
 }
 
 type mediaServersJellyfinUpdate struct {
@@ -130,15 +151,25 @@ type mediaServersJellyfinUpdate struct {
 	APIKey *string `json:"apiKey"`
 }
 
+type mediaServersTautulliUpdate struct {
+	Hostname    *string `json:"hostname"`
+	Port        *int    `json:"port"`
+	UseSSL      *bool   `json:"useSsl"`
+	URLBase     *string `json:"urlBase"`
+	APIKey      *string `json:"apiKey"`
+	ExternalURL *string `json:"externalUrl"`
+}
+
 // mediaServersUpdate is a partial update, same discipline as
 // generalSettingsUpdate: a field (or whole sub-object) absent from the
 // request body leaves that setting untouched, so the server-type
-// selector, the Plex connect action, and the Jellyfin/Emby save action
-// never blank each other's fields.
+// selector, the Plex connect action, the Jellyfin/Emby save action, and
+// the Tautulli save action never blank each other's fields.
 type mediaServersUpdate struct {
 	MediaServerType *string                     `json:"mediaServerType"`
 	Plex            *mediaServersPlexUpdate     `json:"plex"`
 	Jellyfin        *mediaServersJellyfinUpdate `json:"jellyfin"`
+	Tautulli        *mediaServersTautulliUpdate `json:"tautulli"`
 }
 
 // handleMediaServersPut saves the provided fields and, if any Plex
@@ -155,23 +186,35 @@ func (s *Server) handleMediaServersPut(w http.ResponseWriter, r *http.Request) {
 
 	ctx := r.Context()
 
-	var plexIP *string
-	var plexPort *int
-	var plexUseSSL *bool
+	update := settings.MediaServersUpdate{Type: body.MediaServerType}
 	attemptPlexConnect := false
 	if body.Plex != nil {
-		plexIP, plexPort, plexUseSSL = body.Plex.IP, body.Plex.Port, body.Plex.UseSSL
-		attemptPlexConnect = plexIP != nil || plexPort != nil || plexUseSSL != nil
+		update.PlexIP, update.PlexPort, update.PlexUseSSL, update.PlexWebAppURL =
+			body.Plex.IP, body.Plex.Port, body.Plex.UseSSL, body.Plex.WebAppURL
+		attemptPlexConnect = body.Plex.IP != nil || body.Plex.Port != nil || body.Plex.UseSSL != nil
 	}
-
-	var jellyfinURL, jellyfinAPIKey *string
 	if body.Jellyfin != nil {
-		jellyfinURL, jellyfinAPIKey = body.Jellyfin.URL, body.Jellyfin.APIKey
+		update.JellyfinURL, update.JellyfinAPIKey = body.Jellyfin.URL, body.Jellyfin.APIKey
 	}
 
-	if err := s.settings.UpdateMediaServers(ctx, body.MediaServerType, plexIP, plexPort, plexUseSSL, jellyfinURL, jellyfinAPIKey); err != nil {
+	if err := s.settings.UpdateMediaServers(ctx, update); err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to save settings.")
 		return
+	}
+
+	if body.Tautulli != nil {
+		tautulli := settings.TautulliUpdate{
+			Hostname:    body.Tautulli.Hostname,
+			Port:        body.Tautulli.Port,
+			UseSSL:      body.Tautulli.UseSSL,
+			URLBase:     body.Tautulli.URLBase,
+			APIKey:      body.Tautulli.APIKey,
+			ExternalURL: body.Tautulli.ExternalURL,
+		}
+		if err := s.settings.UpdateTautulli(ctx, tautulli); err != nil {
+			writeError(w, http.StatusInternalServerError, "Unable to save Tautulli settings.")
+			return
+		}
 	}
 
 	if attemptPlexConnect {

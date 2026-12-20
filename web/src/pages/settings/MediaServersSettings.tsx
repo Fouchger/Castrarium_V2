@@ -15,10 +15,14 @@
 // shows an honest "not connectable yet" note instead of a fabricated
 // "Connected" state or library list.
 //
-// Not ported: Seerr's Tautulli settings section (SettingsPlex also
-// configures Tautulli) and the manual/automatic full-library-scan
-// controls - out of scope for this issue, see mediaservers.go's doc
-// comment.
+// Tautulli Settings is ported in full (persistence only, same as Seerr's
+// own save action - no live connection test there either). Real watch-
+// history data fetching is tracked separately as #224 (backlog).
+//
+// Not ported: Seerr's manual/automatic full-library-scan controls - that
+// needs a real media library to scan into, which doesn't exist until
+// Phase 6/7 (Movies/Series). Shown below as an honest disabled placeholder
+// - tracked as #221, not silently dropped.
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import PageHeading from '../../components/Layout/PageHeading';
@@ -42,9 +46,19 @@ interface PlexConfig {
   ip: string;
   port: number;
   useSsl: boolean;
+  webAppUrl: string;
   machineId: string;
   serverName: string;
   libraries: Library[];
+}
+
+interface TautulliConfig {
+  hostname: string;
+  port: number;
+  useSsl: boolean;
+  urlBase: string;
+  apiKey: string;
+  externalUrl: string;
 }
 
 interface JellyfinConfig {
@@ -62,6 +76,7 @@ interface MediaServersConfig {
   mediaServerType: MediaServerType;
   plex: PlexConfig;
   jellyfin: JellyfinConfig;
+  tautulli: TautulliConfig;
 }
 
 interface DeviceConnection {
@@ -183,7 +198,12 @@ export default function MediaServersSettings() {
           </SettingsRow>
         </SectionCard>
 
-        {config?.mediaServerType === 'plex' && <PlexPanel config={config.plex} onSaved={load} />}
+        {config?.mediaServerType === 'plex' && (
+          <>
+            <PlexPanel config={config.plex} onSaved={load} />
+            <TautulliPanel config={config.tautulli} onSaved={load} />
+          </>
+        )}
 
         {(config?.mediaServerType === 'jellyfin' || config?.mediaServerType === 'emby') && (
           <JellyfinPanel config={config.jellyfin} serverType={config.mediaServerType} onSaved={load} />
@@ -197,6 +217,7 @@ function PlexPanel({ config, onSaved }: { config: PlexConfig; onSaved: () => Pro
   const [ip, setIp] = useState(config.ip);
   const [port, setPort] = useState(String(config.port || 32400));
   const [useSsl, setUseSsl] = useState(config.useSsl);
+  const [webAppUrl, setWebAppUrl] = useState(config.webAppUrl);
   const [connectStatus, setConnectStatus] = useState<'idle' | 'connecting' | 'connected' | 'error'>('idle');
   const [connectError, setConnectError] = useState<string | null>(null);
 
@@ -211,7 +232,8 @@ function PlexPanel({ config, onSaved }: { config: PlexConfig; onSaved: () => Pro
     setIp(config.ip);
     setPort(String(config.port || 32400));
     setUseSsl(config.useSsl);
-  }, [config.ip, config.port, config.useSsl]);
+    setWebAppUrl(config.webAppUrl);
+  }, [config.ip, config.port, config.useSsl, config.webAppUrl]);
 
   const loadDevices = async () => {
     setDevicesLoading(true);
@@ -236,6 +258,10 @@ function PlexPanel({ config, onSaved }: { config: PlexConfig; onSaved: () => Pro
     setUseSsl(connection.protocol === 'https');
   };
 
+  // Mirrors Seerr's onSubmit: POST the connection, then immediately sync
+  // libraries too, so a first-time Save populates the library list without
+  // a second click - the standalone "Sync Libraries" button below is only
+  // for re-syncing later.
   const connect = async () => {
     setConnectStatus('connecting');
     setConnectError(null);
@@ -244,7 +270,7 @@ function PlexPanel({ config, onSaved }: { config: PlexConfig; onSaved: () => Pro
         method: 'PUT',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ plex: { ip, port: Number(port), useSsl } }),
+        body: JSON.stringify({ plex: { ip, port: Number(port), useSsl, webAppUrl } }),
       });
       const body = await readJSON(response);
       if (!response.ok) {
@@ -254,6 +280,7 @@ function PlexPanel({ config, onSaved }: { config: PlexConfig; onSaved: () => Pro
       }
       setConnectStatus('connected');
       await onSaved();
+      await sync();
     } catch {
       setConnectError('Unable to connect to Plex.');
       setConnectStatus('error');
@@ -292,57 +319,59 @@ function PlexPanel({ config, onSaved }: { config: PlexConfig; onSaved: () => Pro
     await onSaved();
   };
 
+  // Flattened device+connection list, reachable-first then SSL-first - same
+  // ordering as Seerr's `orderBy(finalPresets, ['status', 'ssl'], ['desc', 'desc'])`.
+  const presets = (devices ?? []).flatMap((device) =>
+    device.connections.map((connection) => ({ device, connection }))
+  );
+  const orderedPresets = [...presets].sort((a, b) => {
+    if (a.connection.reachable !== b.connection.reachable) return a.connection.reachable ? -1 : 1;
+    const aSsl = a.connection.protocol === 'https';
+    const bSsl = b.connection.protocol === 'https';
+    if (aSsl !== bSsl) return aSsl ? -1 : 1;
+    return 0;
+  });
+
+  const presetLabel = ({ device, connection }: { device: Device; connection: DeviceConnection }) =>
+    `${device.name} (${connection.address}) [${connection.local ? 'local' : 'remote'}]${connection.protocol === 'https' ? ' [secure]' : ''}${connection.reachable ? '' : ' (unreachable)'}`;
+
   return (
     <>
       <SectionCard
-        title="Discovered Servers"
-        description="Plex servers owned by the account linked to this instance's owner, with each connection's reachability."
+        title="Plex Settings"
+        description="Configure the settings for your Plex server. Castrarium scans your Plex libraries to determine content availability."
       >
-        <SettingsRow label="Plex.tv Servers" description="Press Refresh to list servers, then pick a connection below.">
+        <SettingsRow
+          label="Server"
+          description="To set up Plex, either enter the details manually below, or pick a server retrieved from plex.tv using the refresh button."
+        >
           <div className={styles.inlineActions}>
+            <select
+              className={inputStyles.input}
+              disabled={!devices || devicesLoading}
+              defaultValue=""
+              onChange={(e) => {
+                const preset = orderedPresets[Number(e.target.value)];
+                if (preset) selectConnection(preset.connection);
+              }}
+            >
+              <option value="">
+                {devicesLoading ? 'Retrieving servers…' : devices ? 'Manual configuration' : 'Press the button to load available servers'}
+              </option>
+              {orderedPresets.map((preset, index) => (
+                <option key={`${preset.connection.address}:${preset.connection.port}`} value={index} disabled={!preset.connection.reachable}>
+                  {presetLabel(preset)}
+                </option>
+              ))}
+            </select>
             <button type="button" className={inputStyles.save} onClick={loadDevices} disabled={devicesLoading}>
               {devicesLoading ? 'Loading…' : 'Refresh'}
             </button>
-            {devicesError && <span className={`${inputStyles.status} ${inputStyles.statusError}`}>{devicesError}</span>}
           </div>
+          {devicesError && <span className={`${inputStyles.status} ${inputStyles.statusError}`}>{devicesError}</span>}
+          {devices && devices.length === 0 && <p className={styles.emptyNote}>No owned Plex servers were found on this account.</p>}
         </SettingsRow>
 
-        {devices && devices.length === 0 && <p className={styles.emptyNote}>No owned Plex servers were found on this account.</p>}
-
-        {devices && devices.length > 0 && (
-          <div className={styles.deviceList}>
-            {devices.map((device) => (
-              <div key={device.clientIdentifier} className={styles.deviceGroup}>
-                <div className={styles.deviceName}>
-                  {device.name} <span className={styles.deviceProduct}>({device.product})</span>
-                </div>
-                {device.connections.map((connection) => {
-                  const selected =
-                    ip === connection.address && Number(port) === connection.port && useSsl === (connection.protocol === 'https');
-                  return (
-                    <label key={`${connection.address}:${connection.port}:${connection.protocol}`} className={styles.connectionRow}>
-                      <input
-                        type="radio"
-                        name="plex-connection"
-                        checked={selected}
-                        onChange={() => selectConnection(connection)}
-                      />
-                      <span
-                        className={`${styles.reachDot} ${connection.reachable ? styles.reachOk : styles.reachBad}`}
-                        aria-hidden="true"
-                      />
-                      {connection.address}:{connection.port} ({connection.protocol}
-                      {connection.local ? ', local' : ''}) — {connection.reachable ? 'Reachable' : 'Unreachable'}
-                    </label>
-                  );
-                })}
-              </div>
-            ))}
-          </div>
-        )}
-      </SectionCard>
-
-      <SectionCard title="Connection" description="Manual connection details - selecting a discovered server above fills these in.">
         <SettingsRow label="Hostname or IP Address">
           <input className={inputStyles.input} value={ip} onChange={(e) => setIp(e.target.value)} placeholder="192.168.1.10" />
         </SettingsRow>
@@ -359,12 +388,23 @@ function PlexPanel({ config, onSaved }: { config: PlexConfig; onSaved: () => Pro
           <input type="checkbox" checked={useSsl} onChange={(e) => setUseSsl(e.target.checked)} />
         </SettingsRow>
         <SettingsRow
-          label="Connect"
+          label="Web App URL"
+          description="Optionally direct users to the web app on your own server instead of https://app.plex.tv/desktop."
+        >
+          <input
+            className={inputStyles.input}
+            value={webAppUrl}
+            onChange={(e) => setWebAppUrl(e.target.value)}
+            placeholder="https://your-server-fqdn.com/web/index.html"
+          />
+        </SettingsRow>
+        <SettingsRow
+          label="Save Changes"
           description={config.machineId ? `Connected to ${config.serverName || config.machineId}.` : 'Not connected yet.'}
         >
           <div className={styles.inlineActions}>
             <button type="button" className={inputStyles.save} onClick={connect} disabled={connectStatus === 'connecting' || !ip || !port}>
-              {connectStatus === 'connecting' ? 'Connecting…' : 'Connect'}
+              {connectStatus === 'connecting' ? 'Connecting…' : 'Save Changes'}
             </button>
             {connectStatus === 'connected' && <span className={`${inputStyles.status} ${inputStyles.statusSaved}`}>Connected</span>}
             {connectStatus === 'error' && connectError && (
@@ -395,6 +435,22 @@ function PlexPanel({ config, onSaved }: { config: PlexConfig; onSaved: () => Pro
           ))}
         </SectionCard>
       )}
+
+      <SectionCard
+        title="Manual Library Scan"
+        description="Normally this runs on a schedule. Scans the configured Plex libraries into Castrarium's own media database to determine availability."
+      >
+        <div className={styles.scanPlaceholder}>
+          <span>Not available yet</span>
+          <button type="button" className={inputStyles.save} disabled title="Needs Movies/Series Library (#85/#102) - tracked as #221">
+            Start Scan
+          </button>
+        </div>
+        <p className={styles.emptyNote}>
+          Castrarium has no media library to scan into yet - this lands once Movies/Series Library support is built
+          (tracked as #221).
+        </p>
+      </SectionCard>
     </>
   );
 }
@@ -476,6 +532,111 @@ function JellyfinPanel({
         </div>
       </SettingsRow>
       <p className={styles.infoNote}>{config.note}</p>
+    </SectionCard>
+  );
+}
+
+// Tautulli (issue #29/#30, ported from Seerr's SettingsPlex - Tautulli is
+// configured on the same page, since it's Plex-specific): persistence
+// only, matching Seerr's own save action, which doesn't live-test the
+// connection either. Real watch-history data fetching is #224 (backlog).
+function TautulliPanel({ config, onSaved }: { config: TautulliConfig; onSaved: () => Promise<void> }) {
+  const [hostname, setHostname] = useState(config.hostname);
+  const [port, setPort] = useState(String(config.port || 8181));
+  const [useSsl, setUseSsl] = useState(config.useSsl);
+  const [urlBase, setUrlBase] = useState(config.urlBase);
+  const [apiKey, setApiKey] = useState(config.apiKey);
+  const [externalUrl, setExternalUrl] = useState(config.externalUrl);
+  const [reveal, setReveal] = useState(false);
+  const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+
+  useEffect(() => {
+    setHostname(config.hostname);
+    setPort(String(config.port || 8181));
+    setUseSsl(config.useSsl);
+    setUrlBase(config.urlBase);
+    setApiKey(config.apiKey);
+    setExternalUrl(config.externalUrl);
+  }, [config.hostname, config.port, config.useSsl, config.urlBase, config.apiKey, config.externalUrl]);
+
+  const save = async () => {
+    setStatus('saving');
+    try {
+      const response = await fetch('/api/v1/settings/media-servers', {
+        method: 'PUT',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tautulli: { hostname, port: Number(port), useSsl, urlBase, apiKey, externalUrl },
+        }),
+      });
+      setStatus(response.ok ? 'saved' : 'error');
+      if (response.ok) {
+        await onSaved();
+      }
+    } catch {
+      setStatus('error');
+    }
+  };
+
+  return (
+    <SectionCard
+      title="Tautulli Settings"
+      description="Optionally configure the settings for your Tautulli server. Castrarium fetches watch history data for your Plex media from Tautulli."
+    >
+      <SettingsRow label="Hostname or IP Address">
+        <input className={inputStyles.input} value={hostname} onChange={(e) => setHostname(e.target.value)} placeholder="192.168.1.10" />
+      </SettingsRow>
+      <SettingsRow label="Port">
+        <input
+          className={inputStyles.input}
+          type="number"
+          value={port}
+          onChange={(e) => setPort(e.target.value)}
+          placeholder="8181"
+        />
+      </SettingsRow>
+      <SettingsRow label="Use SSL">
+        <input type="checkbox" checked={useSsl} onChange={(e) => setUseSsl(e.target.checked)} />
+      </SettingsRow>
+      <SettingsRow label="URL Base">
+        <input className={inputStyles.input} value={urlBase} onChange={(e) => setUrlBase(e.target.value)} placeholder="/tautulli" />
+      </SettingsRow>
+      <SettingsRow label="API Key">
+        <div className={inputStyles.inputWrap}>
+          <input
+            className={inputStyles.input}
+            type={reveal ? 'text' : 'password'}
+            value={apiKey}
+            onChange={(e) => setApiKey(e.target.value)}
+          />
+          <button
+            type="button"
+            className={inputStyles.reveal}
+            onClick={() => setReveal((v) => !v)}
+            aria-label={reveal ? 'Hide key' : 'Show key'}
+          >
+            {reveal ? <EyeOffIcon width={18} height={18} /> : <EyeIcon width={18} height={18} />}
+          </button>
+        </div>
+      </SettingsRow>
+      <SettingsRow label="External URL">
+        <input
+          className={inputStyles.input}
+          value={externalUrl}
+          onChange={(e) => setExternalUrl(e.target.value)}
+          placeholder="https://tautulli.example.com"
+        />
+      </SettingsRow>
+      <SettingsRow label="Save">
+        <div className={styles.inlineActions}>
+          <button type="button" className={inputStyles.save} onClick={save} disabled={status === 'saving'}>
+            {status === 'saving' ? 'Saving…' : 'Save'}
+          </button>
+          {status === 'saved' && <span className={`${inputStyles.status} ${inputStyles.statusSaved}`}>Saved</span>}
+          {status === 'error' && <span className={`${inputStyles.status} ${inputStyles.statusError}`}>Couldn't save</span>}
+        </div>
+      </SettingsRow>
     </SectionCard>
   );
 }
