@@ -52,13 +52,18 @@ const (
 // microsoftDeviceClientID is Castrarium's own shared Azure AD app
 // registration's Application (client) ID - a public client with device
 // code + "any organizational directory and personal Microsoft accounts"
-// enabled, SMTP.Send delegated permission, no redirect URI and no client
-// secret (see this file's header comment for why one shared ID is correct
-// here, unlike Google's per-admin design). Registered once by the project
-// maintainers (issue #237) - TODO: replace once that registration exists.
-// Overridable via CASTRARIUM_MICROSOFT_OAUTH_CLIENT_ID for self-hosters
-// who'd rather register their own multitenant app.
-const microsoftDeviceClientID = ""
+// enabled, no redirect URI and no client secret (see this file's header
+// comment for why one shared ID is correct here, unlike Google's per-admin
+// design). Registered once by the project maintainer (issue #237) via the
+// free Microsoft 365 Developer Program. The SMTP.Send delegated permission
+// could not be pre-added under "API permissions" - this fresh tenant had
+// no Office 365 Exchange Online service principal provisioned yet, and it
+// isn't listed under Legacy APIs either - so Entra is expected to
+// provision it and prompt for consent dynamically on first real sign-in
+// instead; confirmed/adjusted once a live sign-in has actually been
+// tested. Overridable via CASTRARIUM_MICROSOFT_OAUTH_CLIENT_ID for
+// self-hosters who'd rather register their own multitenant app.
+const microsoftDeviceClientID = "f0917653-f783-49b6-b12c-7b0f212fa886"
 
 func microsoftClientID() string {
 	if v := os.Getenv("CASTRARIUM_MICROSOFT_OAUTH_CLIENT_ID"); v != "" {
