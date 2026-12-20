@@ -5,11 +5,11 @@
 // visibility. The fetched user and a setter are handed down to each tab via
 // react-router's Outlet context, so the fetch-current-user call isn't
 // repeated per tab.
-import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import PageHeading from '../../components/Layout/PageHeading';
 import { UserIcon } from '../../components/Layout/icons';
-import { fetchCurrentUser, type CurrentUser } from '../../lib/user';
+import { useCurrentUser } from '../../lib/useCurrentUser';
+import type { CurrentUser } from '../../lib/user';
 import ProfileHeader from './ProfileHeader';
 import styles from './ProfileSettingsLayout.module.css';
 
@@ -27,22 +27,7 @@ const tabs = [
 ];
 
 export default function ProfileSettingsLayout() {
-  const [user, setUser] = useState<CurrentUser | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    fetchCurrentUser()
-      .then(setUser)
-      .finally(() => setLoading(false));
-  }, []);
-
-  if (loading) {
-    return <PageHeading title="Profile" />;
-  }
-
-  if (!user) {
-    return <PageHeading title="Profile" subtitle="You must be logged in to view this page." />;
-  }
+  const { user, setUser } = useCurrentUser();
 
   return (
     <div>

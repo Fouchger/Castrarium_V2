@@ -5,10 +5,10 @@
 // nested-route pattern as ProfileSettingsLayout.tsx's General | Password |
 // ... tab bar (see web/src/app/routes.tsx for the route tree). Admin-
 // gated the same way MediaServersSettings.tsx/UsersSettings.tsx are.
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import PageHeading from '../../components/Layout/PageHeading';
-import { fetchCurrentUser, type CurrentUser } from '../../lib/user';
+import { useCurrentUser } from '../../lib/useCurrentUser';
 import { hasPermission, Permission } from '../../lib/permissions';
 import styles from './NotificationsSettings.module.css';
 
@@ -26,27 +26,16 @@ const tabs = [
 
 export default function NotificationsSettings() {
   const navigate = useNavigate();
-  const [currentUser, setCurrentUser] = useState<CurrentUser | null | undefined>(undefined);
+  const { user: currentUser } = useCurrentUser();
+  const canManage = hasPermission(currentUser.permissions, Permission.MANAGE_SETTINGS);
 
   useEffect(() => {
-    fetchCurrentUser().then(setCurrentUser);
-  }, []);
-
-  useEffect(() => {
-    if (currentUser === null) {
-      navigate('/settings/general', { replace: true });
-      return;
-    }
-    if (currentUser && !hasPermission(currentUser.permissions, Permission.MANAGE_SETTINGS)) {
+    if (!canManage) {
       navigate('/settings/general', { replace: true });
     }
-  }, [currentUser, navigate]);
+  }, [canManage, navigate]);
 
-  if (currentUser === undefined) {
-    return <PageHeading scope="Settings" title="Notifications" />;
-  }
-
-  if (!currentUser || !hasPermission(currentUser.permissions, Permission.MANAGE_SETTINGS)) {
+  if (!canManage) {
     return null;
   }
 

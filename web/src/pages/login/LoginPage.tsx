@@ -11,10 +11,11 @@
 // pulled forward just for this) falls back to an abstract gradient when no
 // TMDB_API_KEY is configured, rather than erroring or faking content.
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import ImageFader from '../../components/Common/ImageFader';
 import logoMark from '../../assets/brand/logo-mark.svg';
 import useAppInfo from '../../hooks/useAppInfo';
+import { fetchCurrentUser, type CurrentUser } from '../../lib/user';
 import LocalLoginForm from './LocalLoginForm';
 import PlexLoginButton from './PlexLoginButton';
 import styles from './LoginPage.module.css';
@@ -25,6 +26,10 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
   const [backdrops, setBackdrops] = useState<string[]>([]);
+  // Mirror image of issue #246's AppShell guard: an already-authenticated
+  // session hitting /login directly should land back on the app, not see
+  // the login form again.
+  const [currentUser, setCurrentUser] = useState<CurrentUser | null | undefined>(undefined);
   const { appTitle } = useAppInfo();
 
   useEffect(() => {
@@ -32,9 +37,14 @@ export default function LoginPage() {
       .then((res) => (res.ok ? res.json() : []))
       .then((paths: string[]) => setBackdrops(paths.map((path) => `${TMDB_IMAGE_BASE}${path}`)))
       .catch(() => setBackdrops([]));
+    fetchCurrentUser().then(setCurrentUser);
   }, []);
 
   const handleSuccess = () => navigate('/');
+
+  if (currentUser) {
+    return <Navigate to="/" replace />;
+  }
 
   return (
     <div className={styles.page}>

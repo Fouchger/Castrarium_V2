@@ -30,7 +30,8 @@ import { useNavigate } from 'react-router-dom';
 import PageHeading from '../../components/Layout/PageHeading';
 import PermissionTree from '../../components/Layout/PermissionTree';
 import { PersonPlusIcon, TrayDownloadIcon } from '../../components/Layout/icons';
-import { accountTypeLabel, fetchCurrentUser, type CurrentUser } from '../../lib/user';
+import { accountTypeLabel, type CurrentUser } from '../../lib/user';
+import { useCurrentUser } from '../../lib/useCurrentUser';
 import { hasPermission, Permission } from '../../lib/permissions';
 import styles from './UsersSettings.module.css';
 
@@ -69,7 +70,7 @@ async function readJSON(response: Response) {
 
 export default function UsersSettings() {
   const navigate = useNavigate();
-  const [currentUser, setCurrentUser] = useState<CurrentUser | null | undefined>(undefined);
+  const { user: currentUser } = useCurrentUser();
 
   const [users, setUsers] = useState<UserRow[]>([]);
   const [pageInfo, setPageInfo] = useState<PageInfo | null>(null);
@@ -89,21 +90,13 @@ export default function UsersSettings() {
   const [bulkOpen, setBulkOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
 
-  useEffect(() => {
-    fetchCurrentUser().then(setCurrentUser);
-  }, []);
+  const canManage = hasPermission(currentUser.permissions, Permission.MANAGE_USERS);
 
   useEffect(() => {
-    if (currentUser === null) {
-      navigate('/settings/general', { replace: true });
-      return;
-    }
-    if (currentUser && !hasPermission(currentUser.permissions, Permission.MANAGE_USERS)) {
+    if (!canManage) {
       navigate('/settings/general', { replace: true });
     }
-  }, [currentUser, navigate]);
-
-  const canManage = currentUser && hasPermission(currentUser.permissions, Permission.MANAGE_USERS);
+  }, [canManage, navigate]);
 
   const loadUsers = useCallback(async () => {
     if (!canManage) return;
@@ -158,7 +151,7 @@ export default function UsersSettings() {
 
   const selectedUsers = useMemo(() => users.filter((u) => selected.has(u.id)), [users, selected]);
 
-  if (currentUser === undefined || (loading && users.length === 0)) {
+  if (loading && users.length === 0) {
     return <PageHeading scope="Settings" title="Users" />;
   }
 
@@ -225,7 +218,7 @@ export default function UsersSettings() {
             <tbody>
               {users.map((u) => {
                 const targetIsAdminLocked =
-                  hasPermission(u.permissions, Permission.ADMIN) && !currentUser?.isOwner && u.id !== currentUser?.id;
+                  hasPermission(u.permissions, Permission.ADMIN) && !currentUser.isOwner && u.id !== currentUser.id;
                 return (
                   <tr key={u.id}>
                     <td>
@@ -245,7 +238,7 @@ export default function UsersSettings() {
                             type="button"
                             className={styles.userCellName}
                             disabled={targetIsAdminLocked}
-                            onClick={() => (u.id === currentUser?.id ? navigate('/profile') : setEditUser(u))}
+                            onClick={() => (u.id === currentUser.id ? navigate('/profile') : setEditUser(u))}
                           >
                             {u.displayName || u.plexUsername || u.email}
                           </button>
@@ -334,7 +327,7 @@ export default function UsersSettings() {
       {editUser && (
         <EditUserModal
           user={editUser}
-          currentUser={currentUser!}
+          currentUser={currentUser}
           onClose={() => setEditUser(null)}
           onSaved={() => {
             setEditUser(null);
@@ -357,7 +350,7 @@ export default function UsersSettings() {
       {bulkOpen && (
         <BulkPermissionsModal
           users={selectedUsers}
-          currentUser={currentUser!}
+          currentUser={currentUser}
           onClose={() => setBulkOpen(false)}
           onSaved={() => {
             setBulkOpen(false);

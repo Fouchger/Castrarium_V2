@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react';
 import PageHeading from '../../components/Layout/PageHeading';
 import SectionCard from '../../components/Layout/SectionCard';
 import SettingsRow from '../../components/Layout/SettingsRow';
-import { fetchCurrentUser } from '../../lib/user';
+import { useCurrentUser } from '../../lib/useCurrentUser';
 import { hasPermission, Permission } from '../../lib/permissions';
 import ApiKeySetting from './ApiKeySetting';
 import ApplicationSettings from './ApplicationSettings';
@@ -11,15 +10,8 @@ import TmdbApiKeySetting from './TmdbApiKeySetting';
 import styles from './GeneralSettings.module.css';
 
 export default function GeneralSettings() {
-  const [canManageSettings, setCanManageSettings] = useState(false);
-
-  useEffect(() => {
-    fetchCurrentUser().then((u) => {
-      if (u) {
-        setCanManageSettings(hasPermission(u.permissions, Permission.MANAGE_SETTINGS));
-      }
-    });
-  }, []);
+  const { user } = useCurrentUser();
+  const canManageSettings = hasPermission(user.permissions, Permission.MANAGE_SETTINGS);
 
   return (
     <div>

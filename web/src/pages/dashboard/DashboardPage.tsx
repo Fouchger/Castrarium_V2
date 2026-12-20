@@ -11,7 +11,7 @@
 //   - Release Automation -> #159/#160 (Phase 11: autobrr Dashboard section)
 import { useEffect, useState } from 'react';
 import PageHeading from '../../components/Layout/PageHeading';
-import { fetchCurrentUser, type CurrentUser } from '../../lib/user';
+import { useCurrentUser } from '../../lib/useCurrentUser';
 import styles from './DashboardPage.module.css';
 
 interface DashboardData {
@@ -28,11 +28,10 @@ const comingSoonCards = [
 ];
 
 export default function DashboardPage() {
-  const [user, setUser] = useState<CurrentUser | null>(null);
+  const { user } = useCurrentUser();
   const [data, setData] = useState<DashboardData | null>(null);
 
   useEffect(() => {
-    fetchCurrentUser().then(setUser);
     fetch('/api/v1/dashboard', { credentials: 'include' })
       .then((res) => (res.ok ? res.json() : null))
       .then(setData)

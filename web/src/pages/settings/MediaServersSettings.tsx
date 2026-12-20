@@ -29,7 +29,7 @@ import PageHeading from '../../components/Layout/PageHeading';
 import SectionCard from '../../components/Layout/SectionCard';
 import SettingsRow from '../../components/Layout/SettingsRow';
 import { EyeIcon, EyeOffIcon } from '../../components/Layout/icons';
-import { fetchCurrentUser, type CurrentUser } from '../../lib/user';
+import { useCurrentUser } from '../../lib/useCurrentUser';
 import { hasPermission, Permission } from '../../lib/permissions';
 import inputStyles from './TmdbApiKeySetting.module.css';
 import themeStyles from './ThemeSetting.module.css';
@@ -111,26 +111,18 @@ const typeOptions: { value: MediaServerType; label: string }[] = [
 
 export default function MediaServersSettings() {
   const navigate = useNavigate();
-  const [currentUser, setCurrentUser] = useState<CurrentUser | null | undefined>(undefined);
+  const { user: currentUser } = useCurrentUser();
   const [config, setConfig] = useState<MediaServersConfig | null>(null);
   const [loading, setLoading] = useState(true);
   const [typeSaving, setTypeSaving] = useState(false);
 
-  useEffect(() => {
-    fetchCurrentUser().then(setCurrentUser);
-  }, []);
+  const canManage = hasPermission(currentUser.permissions, Permission.MANAGE_SETTINGS);
 
   useEffect(() => {
-    if (currentUser === null) {
-      navigate('/settings/general', { replace: true });
-      return;
-    }
-    if (currentUser && !hasPermission(currentUser.permissions, Permission.MANAGE_SETTINGS)) {
+    if (!canManage) {
       navigate('/settings/general', { replace: true });
     }
-  }, [currentUser, navigate]);
-
-  const canManage = currentUser && hasPermission(currentUser.permissions, Permission.MANAGE_SETTINGS);
+  }, [canManage, navigate]);
 
   const load = useCallback(async () => {
     if (!canManage) return;
@@ -166,7 +158,7 @@ export default function MediaServersSettings() {
     }
   };
 
-  if (currentUser === undefined || (loading && !config)) {
+  if (loading && !config) {
     return <PageHeading scope="Settings" title="Media Servers" />;
   }
 
