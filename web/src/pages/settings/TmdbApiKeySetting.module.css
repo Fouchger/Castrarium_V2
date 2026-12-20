@@ -2,11 +2,13 @@
   display: flex;
   gap: 8px;
   align-items: center;
+  flex-wrap: wrap;
 }
 
 .inputWrap {
   position: relative;
   flex: 1;
+  min-width: 200px;
 }
 
 .input {

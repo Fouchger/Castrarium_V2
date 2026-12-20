@@ -21,6 +21,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/config"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/queue"
+	"github.com/Fouchger/Castrarium/internal/settings"
 	"github.com/Fouchger/Castrarium/internal/worker"
 )
 
@@ -46,6 +47,11 @@ func main() {
 
 	if err := db.Migrate(ctx, pool); err != nil {
 		slog.Error("migrating database", "error", err)
+		os.Exit(1)
+	}
+
+	if err := settings.NewRepository(pool).EnsureAPIKey(ctx); err != nil {
+		slog.Error("ensuring API key", "error", err)
 		os.Exit(1)
 	}
 

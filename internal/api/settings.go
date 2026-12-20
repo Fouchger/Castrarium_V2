@@ -5,8 +5,9 @@
 // Settings subsections in the wiki's Pages-and-Subpages table.
 //
 // GET/PUT /settings/general is real (issue #27/#28): TMDB API key (#185),
-// plus Application Title and Application URL from Seerr's own General
-// settings. Locale, Discover Region, Streaming Region and the other
+// Application Title and Application URL, and a read-only Castrarium API
+// key with its own regenerate endpoint (all from Seerr's own General
+// settings). Locale, Discover Region, Streaming Region and the other
 // Discover/Blocklist-dependent fields on Seerr's General page aren't
 // modeled - see THIRD_PARTY_LICENSES/seerr/NOTICE.md for why each is
 // deferred (most need Phase 3's Discover; Locale needs an i18n framework
@@ -21,6 +22,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Fouchger/Castrarium/internal/permission"
+	"github.com/Fouchger/Castrarium/internal/settings"
 )
 
 func (s *Server) mountSettings(r chi.Router) {
@@ -29,6 +31,7 @@ func (s *Server) mountSettings(r chi.Router) {
 			r.Use(s.requirePermission(int64(permission.ManageSettings)))
 			r.Get("/general", s.handleSettingsGeneralGet)
 			r.Put("/general", s.handleSettingsGeneralPut)
+			r.Post("/general/regenerate-api-key", s.handleSettingsRegenerateAPIKey)
 		})
 		r.Get("/notifications", scaffold("settings.notifications"))
 		r.Get("/media-servers", scaffold("settings.mediaServers"))
@@ -41,6 +44,11 @@ type generalSettingsResponse struct {
 	TMDBAPIKey string `json:"tmdbApiKey"`
 	AppTitle   string `json:"appTitle"`
 	AppURL     string `json:"appUrl"`
+	APIKey     string `json:"apiKey"`
+}
+
+func generalResponse(g *settings.General) generalSettingsResponse {
+	return generalSettingsResponse{TMDBAPIKey: g.TMDBAPIKey, AppTitle: g.AppTitle, AppURL: g.AppURL, APIKey: g.APIKey}
 }
 
 func (s *Server) handleSettingsGeneralGet(w http.ResponseWriter, r *http.Request) {
@@ -49,7 +57,24 @@ func (s *Server) handleSettingsGeneralGet(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusInternalServerError, "Unable to load settings.")
 		return
 	}
-	writeJSON(w, http.StatusOK, generalSettingsResponse{TMDBAPIKey: g.TMDBAPIKey, AppTitle: g.AppTitle, AppURL: g.AppURL})
+	writeJSON(w, http.StatusOK, generalResponse(g))
+}
+
+// handleSettingsRegenerateAPIKey issues a new Castrarium API key,
+// invalidating the previous one, ported from Seerr's
+// POST /settings/main/regenerate.
+func (s *Server) handleSettingsRegenerateAPIKey(w http.ResponseWriter, r *http.Request) {
+	if _, err := s.settings.RegenerateAPIKey(r.Context()); err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to regenerate the API key.")
+		return
+	}
+
+	g, err := s.settings.GetGeneral(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to load settings.")
+		return
+	}
+	writeJSON(w, http.StatusOK, generalResponse(g))
 }
 
 // generalSettingsUpdate is a partial update: a field absent from the
@@ -91,5 +116,5 @@ func (s *Server) handleSettingsGeneralPut(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusInternalServerError, "Unable to load settings.")
 		return
 	}
-	writeJSON(w, http.StatusOK, generalSettingsResponse{TMDBAPIKey: g.TMDBAPIKey, AppTitle: g.AppTitle, AppURL: g.AppURL})
+	writeJSON(w, http.StatusOK, generalResponse(g))
 }
