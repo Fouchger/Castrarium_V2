@@ -1,8 +1,9 @@
-// Ported from Seerr's server/api/plextv.ts getUser() and getUsers() (MIT):
-// looks up the Plex.tv account behind an auth token, and that account's
-// Plex "friends" (shared-server users) for the Users Management
-// import-from-Plex flow (issue #25/#26). Devices/servers lookups aren't
-// ported (they belong to Settings > Media Servers, issue #29/#30).
+// Ported from Seerr's server/api/plextv.ts getUser(), getUsers() and
+// getDevices() (MIT): looks up the Plex.tv account behind an auth token,
+// that account's Plex "friends" (shared-server users) for the Users
+// Management import-from-Plex flow (issue #25/#26), and that account's
+// owned Plex Media Server devices for Settings > Media Servers' server
+// picker (issue #29/#30).
 package auth
 
 import (
@@ -10,6 +11,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"net/http"
+	"strings"
 )
 
 type PlexAccount struct {
@@ -91,4 +93,84 @@ func GetFriends(authToken string) ([]PlexFriend, error) {
 	}
 
 	return body.Users, nil
+}
+
+// PlexConnection is one way to reach a PlexDevice - a device can have
+// several (local address, public address, Plex Relay, etc).
+type PlexConnection struct {
+	Protocol string `xml:"protocol,attr"`
+	Address  string `xml:"address,attr"`
+	Port     int    `xml:"port,attr"`
+	Local    bool   `xml:"local,attr"`
+}
+
+// PlexDevice is one device/server from GET /api/resources - filtered by
+// GetDevices to those that provide "server" and are owned by the account
+// behind the auth token.
+type PlexDevice struct {
+	Name             string           `xml:"name,attr"`
+	Product          string           `xml:"product,attr"`
+	ClientIdentifier string           `xml:"clientIdentifier,attr"`
+	Provides         string           `xml:"provides,attr"`
+	Owned            boolAttr         `xml:"owned,attr"`
+	Connections      []PlexConnection `xml:"Connection"`
+}
+
+// ProvidesServer reports whether this device advertises the "server"
+// capability (as opposed to e.g. "client" or "player").
+func (d PlexDevice) ProvidesServer() bool {
+	for _, p := range strings.Split(d.Provides, ",") {
+		if p == "server" {
+			return true
+		}
+	}
+	return false
+}
+
+// boolAttr decodes Plex's "0"/"1" XML attribute convention as a bool.
+type boolAttr bool
+
+func (b *boolAttr) UnmarshalXMLAttr(attr xml.Attr) error {
+	*b = attr.Value == "1"
+	return nil
+}
+
+type plexResourcesResponse struct {
+	Devices []PlexDevice `xml:"Device"`
+}
+
+// GetDevices calls GET https://plex.tv/api/resources?includeHttps=1 with
+// the given Plex auth token and returns the account's owned devices that
+// provide the "server" capability (i.e. Plex Media Servers it owns), each
+// with its possible connections (address/port/protocol) for Settings >
+// Media Servers' server picker.
+func GetDevices(authToken string) ([]PlexDevice, error) {
+	req, err := http.NewRequest(http.MethodGet, "https://plex.tv/api/resources?includeHttps=1", nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("X-Plex-Token", authToken)
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("calling plex.tv: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("plex.tv returned %d", resp.StatusCode)
+	}
+
+	var body plexResourcesResponse
+	if err := xml.NewDecoder(resp.Body).Decode(&body); err != nil {
+		return nil, fmt.Errorf("decoding plex.tv response: %w", err)
+	}
+
+	devices := make([]PlexDevice, 0, len(body.Devices))
+	for _, d := range body.Devices {
+		if d.ProvidesServer() && bool(d.Owned) {
+			devices = append(devices, d)
+		}
+	}
+	return devices, nil
 }

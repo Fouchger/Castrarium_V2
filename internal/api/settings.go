@@ -12,6 +12,10 @@
 // modeled - see THIRD_PARTY_LICENSES/seerr/NOTICE.md for why each is
 // deferred (most need Phase 3's Discover; Locale needs an i18n framework
 // this project hasn't scoped at all yet).
+//
+// /settings/media-servers is also real (issue #29/#30) - its handlers
+// live in mediaservers.go, mounted here alongside General since both
+// share the same ManageSettings gate.
 package api
 
 import (
@@ -32,10 +36,13 @@ func (s *Server) mountSettings(r chi.Router) {
 			r.Get("/general", s.handleSettingsGeneralGet)
 			r.Put("/general", s.handleSettingsGeneralPut)
 			r.Post("/general/regenerate-api-key", s.handleSettingsRegenerateAPIKey)
+			r.Get("/media-servers", s.handleMediaServersGet)
+			r.Put("/media-servers", s.handleMediaServersPut)
+			r.Get("/media-servers/plex/devices", s.handleMediaServersPlexDevices)
+			r.Put("/media-servers/plex/libraries/{libraryId}", s.handleMediaServersPlexLibraryToggle)
+			r.Post("/media-servers/plex/libraries/sync", s.handleMediaServersPlexLibrariesSync)
 		})
 		r.Get("/notifications", scaffold("settings.notifications"))
-		r.Get("/media-servers", scaffold("settings.mediaServers"))
-		r.Post("/media-servers/test", scaffold("settings.mediaServers.test"))
 		r.Get("/about", scaffold("settings.about"))
 	})
 }

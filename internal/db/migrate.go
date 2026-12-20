@@ -46,6 +46,33 @@ INSERT INTO app_settings (id) VALUES (TRUE) ON CONFLICT (id) DO NOTHING;
 ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS app_title TEXT NOT NULL DEFAULT 'Castrarium';
 ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS app_url TEXT NOT NULL DEFAULT '';
 ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS api_key TEXT NOT NULL DEFAULT '';
+
+-- Settings > Media Servers (issue #29/#30): which media server type is
+-- configured, its connection details, and its library list. Jellyfin/Emby
+-- fields are stored even though there's no real client talking to them
+-- yet (internal/api/mediaservers.go), so nothing is lost once one exists.
+ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS media_server_type TEXT NOT NULL DEFAULT '';
+ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS plex_ip TEXT NOT NULL DEFAULT '';
+ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS plex_port INTEGER NOT NULL DEFAULT 32400;
+ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS plex_use_ssl BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS plex_machine_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS plex_server_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS plex_libraries JSONB NOT NULL DEFAULT '[]';
+ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS jellyfin_url TEXT NOT NULL DEFAULT '';
+ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS jellyfin_api_key TEXT NOT NULL DEFAULT '';
+ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS jellyfin_server_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS jellyfin_libraries JSONB NOT NULL DEFAULT '[]';
+ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS plex_web_app_url TEXT NOT NULL DEFAULT '';
+
+-- Tautulli (optional, Plex-only, configured alongside Plex on Seerr's own
+-- Plex settings page): watch-history stats for Plex media. Persistence
+-- only, same as Seerr's own save action - no live connection test.
+ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS tautulli_hostname TEXT NOT NULL DEFAULT '';
+ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS tautulli_port INTEGER NOT NULL DEFAULT 8181;
+ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS tautulli_use_ssl BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS tautulli_url_base TEXT NOT NULL DEFAULT '';
+ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS tautulli_api_key TEXT NOT NULL DEFAULT '';
+ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS tautulli_external_url TEXT NOT NULL DEFAULT '';
 `
 	if _, err := pool.Exec(ctx, schema); err != nil {
 		return fmt.Errorf("applying schema: %w", err)

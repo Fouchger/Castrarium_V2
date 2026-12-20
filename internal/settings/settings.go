@@ -12,6 +12,8 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
+	"encoding/json"
+	"fmt"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -99,6 +101,235 @@ func (r *Repository) RegenerateAPIKey(ctx context.Context) (string, error) {
 		return "", err
 	}
 	return key, nil
+}
+
+// MediaServerLibrary is one library section on a configured media server
+// (issue #29/#30): its Plex/Jellyfin library key, display name, content
+// type, and whether Castrarium should use it. Shared by the Plex and
+// Jellyfin/Emby library lists - both are stored/shaped the same way even
+// though only Plex's is ever populated by a real sync today.
+type MediaServerLibrary struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Type    string `json:"type"`
+	Enabled bool   `json:"enabled"`
+}
+
+// MediaServers is the Settings > Media Servers configuration (issue
+// #29/#30): which server type is active, Plex's connection details and
+// discovered libraries (both real), and Jellyfin/Emby's connection
+// details and libraries (persisted, but not yet backed by a real client -
+// see internal/api/mediaservers.go and the NOTICE.md entry for why).
+type MediaServers struct {
+	Type string
+
+	PlexIP         string
+	PlexPort       int
+	PlexUseSSL     bool
+	PlexWebAppURL  string
+	PlexMachineID  string
+	PlexServerName string
+	PlexLibraries  []MediaServerLibrary
+
+	JellyfinURL        string
+	JellyfinAPIKey     string
+	JellyfinServerName string
+	JellyfinLibraries  []MediaServerLibrary
+
+	TautulliHostname    string
+	TautulliPort        int
+	TautulliUseSSL      bool
+	TautulliURLBase     string
+	TautulliAPIKey      string
+	TautulliExternalURL string
+}
+
+func unmarshalLibraries(raw []byte) ([]MediaServerLibrary, error) {
+	var libs []MediaServerLibrary
+	if len(raw) == 0 {
+		return libs, nil
+	}
+	if err := json.Unmarshal(raw, &libs); err != nil {
+		return nil, fmt.Errorf("decoding libraries: %w", err)
+	}
+	return libs, nil
+}
+
+// GetMediaServers returns the current Settings > Media Servers row.
+func (r *Repository) GetMediaServers(ctx context.Context) (*MediaServers, error) {
+	var m MediaServers
+	var plexLibs, jellyfinLibs []byte
+	err := r.db.QueryRow(ctx, `
+		SELECT media_server_type, plex_ip, plex_port, plex_use_ssl, plex_web_app_url, plex_machine_id, plex_server_name, plex_libraries,
+		       jellyfin_url, jellyfin_api_key, jellyfin_server_name, jellyfin_libraries,
+		       tautulli_hostname, tautulli_port, tautulli_use_ssl, tautulli_url_base, tautulli_api_key, tautulli_external_url
+		FROM app_settings WHERE id = TRUE`).
+		Scan(&m.Type, &m.PlexIP, &m.PlexPort, &m.PlexUseSSL, &m.PlexWebAppURL, &m.PlexMachineID, &m.PlexServerName, &plexLibs,
+			&m.JellyfinURL, &m.JellyfinAPIKey, &m.JellyfinServerName, &jellyfinLibs,
+			&m.TautulliHostname, &m.TautulliPort, &m.TautulliUseSSL, &m.TautulliURLBase, &m.TautulliAPIKey, &m.TautulliExternalURL)
+	if err != nil {
+		return nil, err
+	}
+
+	if m.PlexLibraries, err = unmarshalLibraries(plexLibs); err != nil {
+		return nil, err
+	}
+	if m.JellyfinLibraries, err = unmarshalLibraries(jellyfinLibs); err != nil {
+		return nil, err
+	}
+	return &m, nil
+}
+
+// MediaServersUpdate is a partial update for UpdateMediaServers: only
+// non-nil fields are set, same partial-update discipline as UpdateGeneral,
+// so the server-type selector, the Plex connect action, and the
+// Jellyfin/Emby save action never blank each other's fields.
+type MediaServersUpdate struct {
+	Type           *string
+	PlexIP         *string
+	PlexPort       *int
+	PlexUseSSL     *bool
+	PlexWebAppURL  *string
+	JellyfinURL    *string
+	JellyfinAPIKey *string
+}
+
+func (r *Repository) UpdateMediaServers(ctx context.Context, u MediaServersUpdate) error {
+	fields := []struct {
+		column string
+		value  any
+	}{
+		{"media_server_type", u.Type},
+		{"plex_ip", u.PlexIP},
+		{"plex_port", u.PlexPort},
+		{"plex_use_ssl", u.PlexUseSSL},
+		{"plex_web_app_url", u.PlexWebAppURL},
+		{"jellyfin_url", u.JellyfinURL},
+		{"jellyfin_api_key", u.JellyfinAPIKey},
+	}
+	for _, f := range fields {
+		switch v := f.value.(type) {
+		case *string:
+			if v == nil {
+				continue
+			}
+			if _, err := r.db.Exec(ctx, `UPDATE app_settings SET `+f.column+` = $1 WHERE id = TRUE`, *v); err != nil {
+				return err
+			}
+		case *int:
+			if v == nil {
+				continue
+			}
+			if _, err := r.db.Exec(ctx, `UPDATE app_settings SET `+f.column+` = $1 WHERE id = TRUE`, *v); err != nil {
+				return err
+			}
+		case *bool:
+			if v == nil {
+				continue
+			}
+			if _, err := r.db.Exec(ctx, `UPDATE app_settings SET `+f.column+` = $1 WHERE id = TRUE`, *v); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// TautulliUpdate is a partial update for UpdateTautulli, same discipline as
+// MediaServersUpdate. Tautulli (issue #29/#30) is persistence-only, same
+// as Seerr's own Tautulli save action - no live connection test.
+type TautulliUpdate struct {
+	Hostname    *string
+	Port        *int
+	UseSSL      *bool
+	URLBase     *string
+	APIKey      *string
+	ExternalURL *string
+}
+
+func (r *Repository) UpdateTautulli(ctx context.Context, u TautulliUpdate) error {
+	fields := []struct {
+		column string
+		value  any
+	}{
+		{"tautulli_hostname", u.Hostname},
+		{"tautulli_port", u.Port},
+		{"tautulli_use_ssl", u.UseSSL},
+		{"tautulli_url_base", u.URLBase},
+		{"tautulli_api_key", u.APIKey},
+		{"tautulli_external_url", u.ExternalURL},
+	}
+	for _, f := range fields {
+		switch v := f.value.(type) {
+		case *string:
+			if v == nil {
+				continue
+			}
+			if _, err := r.db.Exec(ctx, `UPDATE app_settings SET `+f.column+` = $1 WHERE id = TRUE`, *v); err != nil {
+				return err
+			}
+		case *int:
+			if v == nil {
+				continue
+			}
+			if _, err := r.db.Exec(ctx, `UPDATE app_settings SET `+f.column+` = $1 WHERE id = TRUE`, *v); err != nil {
+				return err
+			}
+		case *bool:
+			if v == nil {
+				continue
+			}
+			if _, err := r.db.Exec(ctx, `UPDATE app_settings SET `+f.column+` = $1 WHERE id = TRUE`, *v); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// SetPlexConnection persists a successful Plex connection's identity,
+// called after UpdateMediaServers saves the ip/port/useSsl fields and the
+// handler confirms the server is reachable.
+func (r *Repository) SetPlexConnection(ctx context.Context, machineID, serverName string) error {
+	_, err := r.db.Exec(ctx, `UPDATE app_settings SET plex_machine_id = $1, plex_server_name = $2 WHERE id = TRUE`, machineID, serverName)
+	return err
+}
+
+// SetPlexLibraries overwrites the stored Plex library list, e.g. after a
+// sync fetches the server's current libraries.
+func (r *Repository) SetPlexLibraries(ctx context.Context, libs []MediaServerLibrary) error {
+	raw, err := json.Marshal(libs)
+	if err != nil {
+		return err
+	}
+	_, err = r.db.Exec(ctx, `UPDATE app_settings SET plex_libraries = $1 WHERE id = TRUE`, raw)
+	return err
+}
+
+// UpdatePlexLibraryEnabled toggles one library's enabled flag by id,
+// reporting ok=false if no library with that id is stored.
+func (r *Repository) UpdatePlexLibraryEnabled(ctx context.Context, libraryID string, enabled bool) (ok bool, err error) {
+	m, err := r.GetMediaServers(ctx)
+	if err != nil {
+		return false, err
+	}
+
+	found := false
+	for i := range m.PlexLibraries {
+		if m.PlexLibraries[i].ID == libraryID {
+			m.PlexLibraries[i].Enabled = enabled
+			found = true
+			break
+		}
+	}
+	if !found {
+		return false, nil
+	}
+
+	if err := r.SetPlexLibraries(ctx, m.PlexLibraries); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // VerifyAPIKey reports whether key matches the current API key, using a
