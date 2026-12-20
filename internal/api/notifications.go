@@ -41,6 +41,13 @@
 // request approved, an issue reported, etc.) is out of scope for this PR:
 // Phase 3 (Search & Request) and the Issues system don't exist yet, so
 // there's nothing to wire these agents to.
+//
+// sendEmailTest has no OAuth2/"Modern Auth" support - only classic
+// username/password SMTP AUTH. Outlook.com and Microsoft 365 require
+// OAuth2 for SMTP and reject basic auth outright, so Email notifications
+// can't be configured against those providers yet - tracked as #232. Gmail/
+// Google Workspace (an App Password) and most self-hosted/other providers
+// work fine with basic auth.
 package api
 
 import (
@@ -575,9 +582,18 @@ func sendEmailTest(ctx context.Context, cfg map[string]any, subject, message, to
 	}
 	defer client.Close()
 
+	// Once the server advertises STARTTLS (or the user requires it), a
+	// failed upgrade must be a hard error - never silently fall through
+	// to authenticating over the still-unencrypted connection. An earlier
+	// version of this check only errored when requireTLS was set, so an
+	// "opportunistic" STARTTLS failure (the default encryption method)
+	// was swallowed and credentials were sent in plaintext, which servers
+	// like Outlook/Office 365 then reject with a confusing downstream
+	// "Unrecognized authentication type" error that masked the real
+	// STARTTLS failure (issue #231).
 	if !secure && !ignoreTLS {
 		if ok, _ := client.Extension("STARTTLS"); ok || requireTLS {
-			if err := client.StartTLS(&tls.Config{ServerName: host, InsecureSkipVerify: allowSelfSigned}); err != nil && requireTLS {
+			if err := client.StartTLS(&tls.Config{ServerName: host, InsecureSkipVerify: allowSelfSigned}); err != nil {
 				return fmt.Errorf("STARTTLS failed: %w", err)
 			}
 		}

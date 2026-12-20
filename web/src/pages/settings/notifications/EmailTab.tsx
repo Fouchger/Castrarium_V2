@@ -114,10 +114,15 @@ export default function EmailTab() {
       <SettingsRow label="Sender Address">
         <input className={inputStyles.input} value={config.emailFrom} onChange={(e) => setField('emailFrom', e.target.value)} />
       </SettingsRow>
-      <SettingsRow label="SMTP Host">
+      <SettingsRow
+        label="SMTP Host"
+        description={
+          'Outlook.com/Office 365 (smtp-mail.outlook.com, smtp.office365.com) require OAuth2 "Modern Auth" for SMTP, which isn\'t supported here yet (#232) - username/password sign-in will fail. Gmail/Google Workspace (smtp.gmail.com) works with an App Password.'
+        }
+      >
         <input className={inputStyles.input} value={config.smtpHost} onChange={(e) => setField('smtpHost', e.target.value)} />
       </SettingsRow>
-      <SettingsRow label="SMTP Port">
+      <SettingsRow label="SMTP Port" description="smtp.gmail.com: 587 with STARTTLS, or 465 with Implicit TLS.">
         <input
           className={inputStyles.input}
           type="number"
