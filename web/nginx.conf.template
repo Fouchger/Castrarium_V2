@@ -1,0 +1,35 @@
+# Serves the built SPA and proxies API calls to the api service. Used by
+# the production stage of web/Dockerfile for both docker-compose.yml (prod)
+# and docker-compose.dev.yml, which share this same built image but listen
+# on different ports - this file is an env-substitution template (the
+# official nginx image's docker-entrypoint.d/20-envsubst-on-templates.sh
+# processes any /etc/nginx/templates/*.template at container start), not a
+# static config, so WEB_PORT/API_PORT can differ per stack without a
+# separate image per environment. $host/$remote_addr/etc. below are nginx's
+# own variables, not touched by the envsubst step, which only substitutes
+# names matching actual container environment variables.
+server {
+    listen ${WEB_PORT};
+    server_name _;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    location /api/ {
+        proxy_pass http://api:${API_PORT}/api/;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+
+    location /healthz {
+        proxy_pass http://api:${API_PORT}/healthz;
+    }
+
+    # Client-side routing (React Router): fall back to index.html for any
+    # path that isn't a real static file, so a direct load of e.g.
+    # /settings/general doesn't 404.
+    location / {
+        try_files $uri /index.html;
+    }
+}

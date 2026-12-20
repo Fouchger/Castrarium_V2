@@ -2,9 +2,16 @@
 # server with the source bind-mounted, so edits apply immediately with no
 # rebuild. Not for deployment - see docker-compose.yml (production/stable)
 # and docker-compose.dev.yml (a persistent instance tracking dev).
+#
+# Uses its own ./appdataloop bind-mount path (not ./appdata) and its own
+# -loop container names, so running this from the main checkout alongside
+# docker-compose.yml (prod), or from two different worktrees at once,
+# never shares data or collides on container names.
+name: castrarium-loop
+
 services:
   postgres:
-    container_name: castrarium-postgres
+    container_name: castrarium-postgres-loop
     image: postgres:latest
     restart: unless-stopped
     environment:
@@ -14,7 +21,7 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - ./appdata/postgres:/var/lib/postgresql
+      - ./appdataloop/postgres:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U castrarium"]
       interval: 5s
@@ -22,13 +29,13 @@ services:
       retries: 10
 
   redis:
-    container_name: castrarium-redis
+    container_name: castrarium-redis-loop
     image: redis:latest
     restart: unless-stopped
     ports:
       - "6379:6379"
     volumes:
-      - ./appdata/redis:/data
+      - ./appdataloop/redis:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -36,7 +43,7 @@ services:
       retries: 10
 
   api:
-    container_name: castrarium-api
+    container_name: castrarium-api-loop
     build: .
     restart: unless-stopped
     command: ["-role=api"]
@@ -44,18 +51,22 @@ services:
       - path: .env
         required: false
     environment:
-      HTTP_ADDR: ":8080"
+      HTTP_ADDR: ":6950"
       DATABASE_URL: postgres://castrarium:castrarium@postgres:5432/castrarium?sslmode=disable
       REDIS_ADDR: redis:6379
     ports:
-      - "8080:8080"
+      - "6950:6950"
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
 
-  worker:
+  # Two fixed-name replicas instead of `deploy: replicas: 2` - Compose
+  # refuses to scale a service that sets `container_name` (names must stay
+  # unique), and every container here needs one.
+  worker-1:
+    container_name: castrarium-worker-loop-1
     build: .
     restart: unless-stopped
     command: ["-role=worker"]
@@ -68,19 +79,33 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    deploy:
-      replicas: 2
+
+  worker-2:
+    container_name: castrarium-worker-loop-2
+    build: .
+    restart: unless-stopped
+    command: ["-role=worker"]
+    environment:
+      DATABASE_URL: postgres://castrarium:castrarium@postgres:5432/castrarium?sslmode=disable
+      REDIS_ADDR: redis:6379
+      WORKER_CONCURRENCY: "10"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
 
   web:
-    container_name: castrarium-web
+    container_name: castrarium-web-loop
     build:
       context: ./web
       target: dev
     restart: unless-stopped
+    command: ["npm", "run", "dev", "--", "--host", "0.0.0.0", "--port", "6949"]
     environment:
-      VITE_API_PROXY_TARGET: http://api:8080
+      VITE_API_PROXY_TARGET: http://api:6950
     ports:
-      - "5173:5173"
+      - "6949:6949"
     volumes:
       - ./web:/app
       - /app/node_modules
