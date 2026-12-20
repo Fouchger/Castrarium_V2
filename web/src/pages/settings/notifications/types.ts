@@ -26,7 +26,7 @@ export interface NotificationTypeOption {
   description: string;
 }
 
-// The 10 rows shown on every agent tab except Email and Web Push, copy
+// The rows shown on every agent tab except Web Push, copy
 // confirmed against a live Seerr instance. MEDIA_AUTO_REQUESTED
 // (watchlist-driven) and TEST_NOTIFICATION (never user-selectable) are
 // intentionally excluded here, matching Seerr's own NotificationType

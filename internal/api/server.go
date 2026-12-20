@@ -25,12 +25,6 @@ type Server struct {
 	resetTokens *auth.ResetStore
 	settings    *settings.Repository
 	tmdb        *tmdb.Client
-
-	// googleOAuth backs Google's Authorization Code + PKCE "Modern Auth"
-	// connect flow for Settings > Notifications > Email (issue #235) - see
-	// oauth_google.go. Microsoft's flow (oauth_microsoft.go) uses the
-	// device code flow instead (issue #237) and needs no such state.
-	googleOAuth *oauthPKCEState
 }
 
 // New builds a Server and its router. tmdbAPIKey may be empty - TMDB-backed
@@ -44,8 +38,6 @@ func New(db *pgxpool.Pool, rdb *redis.Client, tmdbAPIKey string) http.Handler {
 		resetTokens: auth.NewResetStore(rdb),
 		settings:    settings.NewRepository(db),
 		tmdb:        tmdb.New(tmdbAPIKey),
-
-		googleOAuth: newOAuthPKCEState(),
 	}
 
 	r := chi.NewRouter()

@@ -13,7 +13,6 @@ import { hasPermission, Permission } from '../../lib/permissions';
 import styles from './NotificationsSettings.module.css';
 
 const tabs = [
-  { to: 'email', label: 'Email' },
   { to: 'webpush', label: 'Web Push' },
   { to: 'discord', label: 'Discord' },
   { to: 'gotify', label: 'Gotify' },
