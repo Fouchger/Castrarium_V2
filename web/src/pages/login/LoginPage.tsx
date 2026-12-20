@@ -14,6 +14,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ImageFader from '../../components/Common/ImageFader';
 import logoMark from '../../assets/brand/logo-mark.svg';
+import useAppInfo from '../../hooks/useAppInfo';
 import LocalLoginForm from './LocalLoginForm';
 import PlexLoginButton from './PlexLoginButton';
 import styles from './LoginPage.module.css';
@@ -24,6 +25,7 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
   const [backdrops, setBackdrops] = useState<string[]>([]);
+  const { appTitle } = useAppInfo();
 
   useEffect(() => {
     fetch('/api/v1/backdrops', { credentials: 'include' })
@@ -44,7 +46,7 @@ export default function LoginPage() {
 
       <div className={styles.logoBlock}>
         <img src={logoMark} alt="" className={styles.logoMark} />
-        <span className={styles.logoWordmark}>Castrarium</span>
+        <span className={styles.logoWordmark}>{appTitle}</span>
       </div>
 
       <div className={styles.card}>
@@ -58,7 +60,7 @@ export default function LoginPage() {
         )}
 
         <div className={styles.cardContent}>
-          <LocalLoginForm onSuccess={handleSuccess} />
+          <LocalLoginForm onSuccess={handleSuccess} appTitle={appTitle} />
 
           <div className={styles.divider}>
             <span>Or sign in with</span>

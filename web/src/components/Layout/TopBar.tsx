@@ -6,18 +6,20 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import logoMark from '../../assets/brand/logo-mark.svg';
+import useAppInfo from '../../hooks/useAppInfo';
 import { SearchIcon } from './icons';
 import UserMenu from './UserMenu';
 import styles from './TopBar.module.css';
 
 export default function TopBar() {
   const [searchValue, setSearchValue] = useState('');
+  const { appTitle } = useAppInfo();
 
   return (
     <header className={styles.topBar}>
-      <Link to="/" className={styles.brand} aria-label="Castrarium home">
+      <Link to="/" className={styles.brand} aria-label={`${appTitle} home`}>
         <img src={logoMark} alt="" className={styles.logo} />
-        <span className={styles.brandName}>Castrarium</span>
+        <span className={styles.brandName}>{appTitle}</span>
       </Link>
 
       <div className={styles.searchWrap}>
