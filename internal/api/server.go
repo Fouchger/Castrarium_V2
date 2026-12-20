@@ -11,6 +11,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/Fouchger/Castrarium/internal/auth"
+	"github.com/Fouchger/Castrarium/internal/settings"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
 	"github.com/Fouchger/Castrarium/internal/user"
 )
@@ -22,6 +23,7 @@ type Server struct {
 	users       *user.Repository
 	sessions    *auth.SessionStore
 	resetTokens *auth.ResetStore
+	settings    *settings.Repository
 	tmdb        *tmdb.Client
 }
 
@@ -34,6 +36,7 @@ func New(db *pgxpool.Pool, rdb *redis.Client, tmdbAPIKey string) http.Handler {
 		users:       user.NewRepository(db),
 		sessions:    auth.NewSessionStore(rdb),
 		resetTokens: auth.NewResetStore(rdb),
+		settings:    settings.NewRepository(db),
 		tmdb:        tmdb.New(tmdbAPIKey),
 	}
 

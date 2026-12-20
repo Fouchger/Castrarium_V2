@@ -30,6 +30,15 @@ CREATE TABLE IF NOT EXISTS users (
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS permissions BIGINT NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS is_owner BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Singleton row (id is always TRUE) holding app-wide settings an admin
+-- configures through Settings > General, e.g. a self-supplied TMDB API
+-- key instead of the TMDB_API_KEY env var - see internal/settings.
+CREATE TABLE IF NOT EXISTS app_settings (
+	id BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (id),
+	tmdb_api_key TEXT NOT NULL DEFAULT ''
+);
+INSERT INTO app_settings (id) VALUES (TRUE) ON CONFLICT (id) DO NOTHING;
 `
 	if _, err := pool.Exec(ctx, schema); err != nil {
 		return fmt.Errorf("applying schema: %w", err)

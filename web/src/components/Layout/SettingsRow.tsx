@@ -10,7 +10,7 @@ import styles from './SettingsRow.module.css';
 
 interface SettingsRowProps {
   label: string;
-  description?: string;
+  description?: ReactNode;
   note?: string;
   children: ReactNode;
 }

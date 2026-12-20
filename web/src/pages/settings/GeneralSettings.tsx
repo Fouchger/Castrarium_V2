@@ -1,10 +1,24 @@
+import { useEffect, useState } from 'react';
 import PageHeading from '../../components/Layout/PageHeading';
 import SectionCard from '../../components/Layout/SectionCard';
 import SettingsRow from '../../components/Layout/SettingsRow';
+import { fetchCurrentUser } from '../../lib/user';
+import { hasPermission, Permission } from '../../lib/permissions';
 import ThemeSetting from './ThemeSetting';
+import TmdbApiKeySetting from './TmdbApiKeySetting';
 import styles from './GeneralSettings.module.css';
 
 export default function GeneralSettings() {
+  const [canManageSettings, setCanManageSettings] = useState(false);
+
+  useEffect(() => {
+    fetchCurrentUser().then((u) => {
+      if (u) {
+        setCanManageSettings(hasPermission(u.permissions, Permission.MANAGE_SETTINGS));
+      }
+    });
+  }, []);
+
   return (
     <div>
       <PageHeading scope="Settings" title="General" />
@@ -18,6 +32,29 @@ export default function GeneralSettings() {
             <ThemeSetting />
           </SettingsRow>
         </SectionCard>
+
+        {canManageSettings && (
+          <SectionCard
+            title="Integrations"
+            description="Connect third-party services Castrarium uses."
+          >
+            <SettingsRow
+              label="TMDB API key"
+              description={
+                <>
+                  Powers the Login page's backdrop images. Each instance needs its own free key -
+                  keys can't be shared between installs. Get one at{' '}
+                  <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer">
+                    themoviedb.org/settings/api
+                  </a>
+                  .
+                </>
+              }
+            >
+              <TmdbApiKeySetting />
+            </SettingsRow>
+          </SectionCard>
+        )}
       </div>
     </div>
   );
