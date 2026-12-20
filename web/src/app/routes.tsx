@@ -20,7 +20,6 @@ import SettingsLayout from '../pages/settings/SettingsLayout';
 import GeneralSettings from '../pages/settings/GeneralSettings';
 import UsersSettings from '../pages/settings/UsersSettings';
 import NotificationsSettings from '../pages/settings/NotificationsSettings';
-import EmailTab from '../pages/settings/notifications/EmailTab';
 import WebPushTab from '../pages/settings/notifications/WebPushTab';
 import DiscordTab from '../pages/settings/notifications/DiscordTab';
 import GotifyTab from '../pages/settings/notifications/GotifyTab';
@@ -74,8 +73,7 @@ export const router = createBrowserRouter([
             path: 'notifications',
             element: <NotificationsSettings />,
             children: [
-              { index: true, element: <Navigate to="email" replace /> },
-              { path: 'email', element: <EmailTab /> },
+              { index: true, element: <Navigate to="webpush" replace /> },
               { path: 'webpush', element: <WebPushTab /> },
               { path: 'discord', element: <DiscordTab /> },
               { path: 'gotify', element: <GotifyTab /> },

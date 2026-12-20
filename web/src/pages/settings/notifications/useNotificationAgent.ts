@@ -62,12 +62,9 @@ export function useNotificationAgent<T extends Record<string, unknown>>(agentId:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agentId, config]);
 
-  // A test-send can mutate server-side state behind the scenes - notably
-  // Email's OAuth2 path (#232), which may refresh (and Microsoft may
-  // rotate) the stored access/refresh token as a side effect of testing.
-  // Re-syncing from GET after every test, success or failure, keeps local
-  // state from going stale and sending an already-superseded refresh
-  // token on a second Test click.
+  // A test-send can mutate server-side state behind the scenes. Re-syncing
+  // from GET after every test, success or failure, keeps local state from
+  // going stale.
   const refetch = useCallback(async () => {
     try {
       const res = await fetch(`/api/v1/settings/notifications/${agentId}`, { credentials: 'include' });

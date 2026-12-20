@@ -42,24 +42,19 @@
 // Phase 3 (Search & Request) and the Issues system don't exist yet, so
 // there's nothing to wire these agents to.
 //
-// sendEmailTest supports real OAuth2/"Modern Auth" for Outlook.com and
-// Microsoft 365 as of #232 (authMethod == "oauth2", AUTH XOAUTH2 - see
-// oauth_microsoft.go), alongside the original classic username/password
-// SMTP AUTH PLAIN path (authMethod == "password", the default). OAuth2
-// support is Microsoft-only for now; Gmail/Google Workspace still uses an
-// App Password over basic auth, which works fine as-is.
+// The Email agent (password auth, Google OAuth2, and a Microsoft OAuth2
+// device-code flow) was removed entirely - see THIRD_PARTY_LICENSES/seerr/
+// NOTICE.md for why - rather than ship a feature where the Microsoft half
+// never actually completes a live sign-in.
 package api
 
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
-	"net/smtp"
 	"net/url"
 	"strconv"
 	"strings"
@@ -71,7 +66,6 @@ import (
 // notificationAgentIDs is the known set of Settings > Notifications tabs -
 // GET/PUT/POST .../{agentId} 400s on anything outside this list.
 var notificationAgentIDs = map[string]bool{
-	"email":      true,
 	"webpush":    true,
 	"discord":    true,
 	"gotify":     true,
@@ -187,8 +181,7 @@ func (s *Server) handleNotificationAgentTest(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	u, ok := s.requireUser(w, r)
-	if !ok {
+	if _, ok := s.requireUser(w, r); !ok {
 		return
 	}
 
@@ -223,20 +216,6 @@ func (s *Server) handleNotificationAgentTest(w http.ResponseWriter, r *http.Requ
 		sendErr = sendTelegramTest(ctx, body, testSubject, testMessage)
 	case "webhook":
 		sendErr = sendWebhookTest(ctx, body, testSubject, testMessage)
-	case "email":
-		var refreshErr error
-		if strField(body, "authMethod") == "oauth2" {
-			if strField(body, "oauthProvider") == "google" {
-				refreshErr = s.ensureEmailGoogleAccessToken(ctx, body)
-			} else {
-				refreshErr = s.ensureEmailOAuthAccessToken(ctx, body)
-			}
-		}
-		if refreshErr != nil {
-			sendErr = refreshErr
-		} else {
-			sendErr = sendEmailTest(ctx, body, testSubject, testMessage, u.Email)
-		}
 	case "webpush":
 		sendErr = fmt.Errorf("Web Push test-send needs a VAPID keypair and a browser push subscription, neither of which exists in Castrarium yet - tracked in a separate issue linked from #31")
 	default:
@@ -549,106 +528,4 @@ func sendWebhookTest(ctx context.Context, cfg map[string]any, subject, message s
 	client := &http.Client{Timeout: notificationTestTimeout}
 	resp, err := client.Do(req)
 	return checkTestResponse(resp, err, "the webhook")
-}
-
-// sendEmailTest opens a real SMTP connection and sends a plain-text test
-// message to the requesting admin's own account email. Supports
-// unencrypted, STARTTLS (opportunistic or required) and Implicit TLS -
-// PGP-signing the message (the Advanced PGP Private Key/Password fields)
-// is NOT implemented; those fields are persisted for real but never acted
-// on by this test sender, an explicit documented gap (see this file's
-// header comment and the NOTICE.md entry), not a silent omission.
-func sendEmailTest(ctx context.Context, cfg map[string]any, subject, message, toAddress string) error {
-	host := strField(cfg, "smtpHost")
-	port := int(numberField(cfg, "smtpPort", 587))
-	from := strField(cfg, "emailFrom")
-	if host == "" || from == "" {
-		return fmt.Errorf("an SMTP Host and Sender Address are required")
-	}
-	if toAddress == "" {
-		return fmt.Errorf("your account has no email address to send the test to")
-	}
-
-	addr := fmt.Sprintf("%s:%d", host, port)
-	secure := boolField(cfg, "secure")
-	ignoreTLS := boolField(cfg, "ignoreTls")
-	requireTLS := boolField(cfg, "requireTls")
-	allowSelfSigned := boolField(cfg, "allowSelfSigned")
-
-	dialer := &net.Dialer{Timeout: notificationTestTimeout}
-
-	var conn net.Conn
-	var err error
-	if secure {
-		conn, err = tls.DialWithDialer(dialer, "tcp", addr, &tls.Config{ServerName: host, InsecureSkipVerify: allowSelfSigned})
-	} else {
-		conn, err = dialer.DialContext(ctx, "tcp", addr)
-	}
-	if err != nil {
-		return fmt.Errorf("unable to connect to %s: %w", addr, err)
-	}
-
-	client, err := smtp.NewClient(conn, host)
-	if err != nil {
-		return err
-	}
-	defer client.Close()
-
-	// Once the server advertises STARTTLS (or the user requires it), a
-	// failed upgrade must be a hard error - never silently fall through
-	// to authenticating over the still-unencrypted connection. An earlier
-	// version of this check only errored when requireTLS was set, so an
-	// "opportunistic" STARTTLS failure (the default encryption method)
-	// was swallowed and credentials were sent in plaintext, which servers
-	// like Outlook/Office 365 then reject with a confusing downstream
-	// "Unrecognized authentication type" error that masked the real
-	// STARTTLS failure (issue #231).
-	if !secure && !ignoreTLS {
-		if ok, _ := client.Extension("STARTTLS"); ok || requireTLS {
-			if err := client.StartTLS(&tls.Config{ServerName: host, InsecureSkipVerify: allowSelfSigned}); err != nil {
-				return fmt.Errorf("STARTTLS failed: %w", err)
-			}
-		}
-	}
-
-	if strField(cfg, "authMethod") == "oauth2" {
-		account := strField(cfg, "oauthAccount")
-		accessToken := strField(cfg, "oauthAccessToken")
-		if account == "" || accessToken == "" {
-			return fmt.Errorf("Microsoft sign-in has expired or been revoked - reconnect your account")
-		}
-		if err := client.Auth(&xoauth2Auth{username: account, accessToken: accessToken}); err != nil {
-			return fmt.Errorf("SMTP authentication failed: %w", err)
-		}
-	} else if authUser := strField(cfg, "authUser"); authUser != "" {
-		auth := smtp.PlainAuth("", authUser, strField(cfg, "authPass"), host)
-		if err := client.Auth(auth); err != nil {
-			return fmt.Errorf("SMTP authentication failed: %w", err)
-		}
-	}
-
-	if err := client.Mail(from); err != nil {
-		return err
-	}
-	if err := client.Rcpt(toAddress); err != nil {
-		return err
-	}
-	wc, err := client.Data()
-	if err != nil {
-		return err
-	}
-
-	senderName := strField(cfg, "senderName")
-	if senderName == "" {
-		senderName = "Castrarium"
-	}
-	msg := fmt.Sprintf("From: %s <%s>\r\nTo: %s\r\nSubject: %s\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s\r\n",
-		senderName, from, toAddress, subject, message)
-	if _, err := wc.Write([]byte(msg)); err != nil {
-		return err
-	}
-	if err := wc.Close(); err != nil {
-		return err
-	}
-	return client.Quit()
 }

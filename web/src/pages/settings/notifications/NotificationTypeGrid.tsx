@@ -1,6 +1,6 @@
-// Shared checkbox grid used by every agent tab except Email and Web Push
+// Shared checkbox grid used by every agent tab except Web Push
 // (issue #31/#32) - built once instead of duplicating the same 10-row
-// markup on 8 tabs, same spirit as components/Layout/PermissionTree.tsx.
+// markup on 7 tabs, same spirit as components/Layout/PermissionTree.tsx.
 // `value` is the agent's `types` bitmask (Seerr's real Notification enum,
 // see ./types.ts); checking a box also implicitly re-enables the agent,
 // matching Seerr's own onUpdate behavior (checking any type forces
