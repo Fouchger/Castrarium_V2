@@ -1,6 +1,6 @@
 # The production stack: built images (the frontend's nginx-served
 # production build, with SPA fallback and an /api reverse proxy - see
-# web/nginx.conf.template), deployed to a real host via deploy/docker/install.sh or
+# web/nginx.conf), deployed to a real host via deploy/docker/install.sh or
 # scripts/deploy.sh, or run locally as the "stable" instance tracking
 # main. Persistent data lives in ./appdata (see scripts/backup.sh and the
 # wiki's Deployment page), not a named volume.
@@ -102,9 +102,6 @@ services:
       context: ./web
       target: production
     restart: unless-stopped
-    environment:
-      WEB_PORT: "6969"
-      API_PORT: "6970"
     ports:
       - "6969:6969"
     depends_on:
