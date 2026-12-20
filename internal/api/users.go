@@ -1,37 +1,474 @@
 // Route structure ported from Seerr's server/routes/user/index.ts and the
 // `router.use('/user', isAuthenticated(), user)` mount in
-// server/routes/index.ts (MIT). Castrarium pluralizes to /users to also
-// cover the Users Management list (issue #25/#26); the current user's own
-// profile (issue #21/#22) lives at /users/me, which is real now that
-// sessions exist (issue #16) - list/get-by-id are still scaffolded.
+// server/routes/index.ts (MIT): list/create/get/update/delete and the
+// import-from-Plex flow for Users Management (issue #25/#26), plus the
+// current user's own profile endpoints (issue #21/#22). Castrarium
+// pluralizes to /users.
 package api
 
 import (
+	"encoding/json"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
+
+	"github.com/Fouchger/Castrarium/internal/auth"
+	"github.com/Fouchger/Castrarium/internal/permission"
+	"github.com/Fouchger/Castrarium/internal/user"
 )
 
 func (s *Server) mountUsers(r chi.Router) {
 	r.Route("/users", func(r chi.Router) {
-		r.Get("/", scaffold("users.list"))
 		r.Get("/me", s.handleUsersMe)
-		r.Get("/{userID}", scaffold("users.get"))
+		r.Put("/me", s.handleUsersUpdateMe)
+		r.Post("/me/password", s.handleUsersChangeMyPassword)
+
+		r.Group(func(r chi.Router) {
+			r.Use(s.requirePermission(int64(permission.ManageUsers)))
+			r.Get("/", s.handleUsersList)
+			r.Post("/", s.handleUsersCreate)
+			r.Put("/", s.handleUsersBulkUpdate)
+			r.Post("/import-from-plex", s.handleUsersImportFromPlex)
+			r.Put("/{userID}", s.handleUsersUpdate)
+			r.Delete("/{userID}", s.handleUsersDelete)
+		})
+
+		// GET /{userID} is available to any logged-in user for their own
+		// profile; requirePermission would wrongly 403 that case, so it
+		// checks the "own profile or admin" rule itself.
+		r.Get("/{userID}", s.handleUsersGet)
 	})
 }
 
 func (s *Server) handleUsersMe(w http.ResponseWriter, r *http.Request) {
-	userID := s.sessions.UserID(r)
-	if userID == "" {
-		writeError(w, http.StatusUnauthorized, "You must be logged in.")
+	u, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, publicUser(u))
+}
+
+func (s *Server) handleUsersUpdateMe(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+
+	var body struct {
+		DisplayName string `json:"displayName"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid request body.")
+		return
+	}
+
+	if err := s.users.Update(r.Context(), u.ID, &body.DisplayName, nil); err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to update profile.")
+		return
+	}
+
+	u.DisplayName = body.DisplayName
+	writeJSON(w, http.StatusOK, publicUser(u))
+}
+
+// handleUsersChangeMyPassword mirrors Seerr's UserPasswordChange flow: a
+// Plex-only account (no password_hash yet) may set one without proving a
+// current password; everyone else must.
+func (s *Server) handleUsersChangeMyPassword(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+
+	var body struct {
+		CurrentPassword string `json:"currentPassword"`
+		NewPassword     string `json:"newPassword"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid request body.")
+		return
+	}
+
+	if len(body.NewPassword) < 8 {
+		writeError(w, http.StatusBadRequest, "Password must be at least 8 characters long.")
+		return
+	}
+
+	if u.PasswordHash != nil {
+		if !auth.CheckPassword(*u.PasswordHash, body.CurrentPassword) {
+			writeError(w, http.StatusForbidden, "The current password is incorrect.")
+			return
+		}
+	}
+
+	hash, err := auth.HashPassword(body.NewPassword)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to update password.")
+		return
+	}
+
+	if err := s.users.UpdatePasswordHash(r.Context(), u.ID, hash); err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to update password.")
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (s *Server) handleUsersList(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+
+	take := 10
+	if v, err := strconv.Atoi(q.Get("take")); err == nil && v > 0 {
+		take = v
+	}
+	skip := 0
+	if v, err := strconv.Atoi(q.Get("skip")); err == nil && v >= 0 {
+		skip = v
+	}
+
+	users, total, err := s.users.List(r.Context(), user.ListOptions{
+		Query:         q.Get("q"),
+		Sort:          q.Get("sort"),
+		SortDirection: q.Get("sortDirection"),
+		Limit:         take,
+		Offset:        skip,
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to list users.")
+		return
+	}
+
+	results := make([]map[string]any, 0, len(users))
+	for _, u := range users {
+		results = append(results, publicUser(u))
+	}
+
+	pages := (total + take - 1) / take
+	if pages == 0 {
+		pages = 1
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"pageInfo": map[string]any{
+			"pages":    pages,
+			"pageSize": take,
+			"results":  total,
+			"page":     skip/take + 1,
+		},
+		"results": results,
+	})
+}
+
+// handleUsersCreate requires an explicit password.
+//
+// Deviation (wiki rule 1): Seerr can auto-generate a password and email it
+// to the new user. Castrarium has no mailer yet (Settings > Notifications
+// is still a stub), so an explicit password is required instead.
+func (s *Server) handleUsersCreate(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Email       string `json:"email"`
+		DisplayName string `json:"displayName"`
+		Password    string `json:"password"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Email == "" || body.Password == "" {
+		writeError(w, http.StatusBadRequest, "An email address and password are required.")
+		return
+	}
+	if len(body.Password) < 8 {
+		writeError(w, http.StatusBadRequest, "Password must be at least 8 characters long.")
+		return
+	}
+
+	ctx := r.Context()
+	if _, err := s.users.GetByEmail(ctx, body.Email); err == nil {
+		writeError(w, http.StatusConflict, "A user with this email address already exists.")
+		return
+	}
+
+	hash, err := auth.HashPassword(body.Password)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to create user.")
+		return
+	}
+
+	newUser := &user.User{
+		Email:        body.Email,
+		DisplayName:  body.DisplayName,
+		PasswordHash: &hash,
+	}
+	if err := s.users.Create(ctx, newUser); err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to create user.")
+		return
+	}
+
+	// Create doesn't populate server-assigned defaults (created_at) on
+	// newUser, so re-fetch the row it just inserted.
+	created, err := s.users.GetByID(ctx, newUser.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to create user.")
+		return
+	}
+
+	writeJSON(w, http.StatusCreated, publicUser(created))
+}
+
+func (s *Server) handleUsersGet(w http.ResponseWriter, r *http.Request) {
+	requester, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+
+	userID := chi.URLParam(r, "userID")
+	if userID != requester.ID && !permission.Has(requester.Permissions, int64(permission.ManageUsers)) {
+		writeError(w, http.StatusForbidden, "You do not have permission to view this user.")
 		return
 	}
 
 	u, err := s.users.GetByID(r.Context(), userID)
 	if err != nil {
-		writeError(w, http.StatusUnauthorized, "You must be logged in.")
+		writeError(w, http.StatusNotFound, "User not found.")
 		return
 	}
 
 	writeJSON(w, http.StatusOK, publicUser(u))
+}
+
+// canModifyUser and canMakePermissionsChange are ported from Seerr's
+// server/routes/user/index.ts (MIT), substituting IsOwner for its
+// hardcoded `id === 1` owner check (Castrarium uses UUIDs, not integer
+// ids, so there's no "id 1" to compare against).
+func canModifyUser(target *user.User, requester *user.User) bool {
+	return !permission.Has(target.Permissions, int64(permission.Admin)) ||
+		requester.IsOwner ||
+		requester.ID == target.ID
+}
+
+func canMakePermissionsChange(permissions int64, requester *user.User) bool {
+	return !(permission.Has(permissions, int64(permission.Admin)) && !requester.IsOwner)
+}
+
+func (s *Server) handleUsersUpdate(w http.ResponseWriter, r *http.Request) {
+	requester, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+
+	userID := chi.URLParam(r, "userID")
+	ctx := r.Context()
+	target, err := s.users.GetByID(ctx, userID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "User not found.")
+		return
+	}
+
+	if !canModifyUser(target, requester) {
+		writeError(w, http.StatusForbidden, "You do not have permission to modify this user.")
+		return
+	}
+
+	var body struct {
+		DisplayName *string `json:"displayName"`
+		Permissions *int64  `json:"permissions"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid request body.")
+		return
+	}
+
+	if body.Permissions != nil && !canMakePermissionsChange(*body.Permissions, requester) {
+		writeError(w, http.StatusForbidden, "You do not have permission to grant this level of access.")
+		return
+	}
+
+	if err := s.users.Update(ctx, userID, body.DisplayName, body.Permissions); err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to update user.")
+		return
+	}
+
+	u, err := s.users.GetByID(ctx, userID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to update user.")
+		return
+	}
+	writeJSON(w, http.StatusOK, publicUser(u))
+}
+
+func (s *Server) handleUsersBulkUpdate(w http.ResponseWriter, r *http.Request) {
+	requester, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+
+	var body struct {
+		IDs         []string `json:"ids"`
+		Permissions int64    `json:"permissions"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid request body.")
+		return
+	}
+
+	if !canMakePermissionsChange(body.Permissions, requester) {
+		writeError(w, http.StatusForbidden, "You do not have permission to grant this level of access.")
+		return
+	}
+
+	ctx := r.Context()
+	updated := make([]map[string]any, 0, len(body.IDs))
+	for _, id := range body.IDs {
+		if id == requester.ID {
+			continue
+		}
+		target, err := s.users.GetByID(ctx, id)
+		if err != nil || !canModifyUser(target, requester) {
+			continue
+		}
+		if err := s.users.Update(ctx, id, nil, &body.Permissions); err != nil {
+			continue
+		}
+		target.Permissions = body.Permissions
+		updated = append(updated, publicUser(target))
+	}
+
+	writeJSON(w, http.StatusOK, updated)
+}
+
+func (s *Server) handleUsersDelete(w http.ResponseWriter, r *http.Request) {
+	requester, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+
+	userID := chi.URLParam(r, "userID")
+	ctx := r.Context()
+	target, err := s.users.GetByID(ctx, userID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "User not found.")
+		return
+	}
+
+	if target.IsOwner {
+		writeError(w, http.StatusMethodNotAllowed, "The instance owner cannot be deleted.")
+		return
+	}
+	if permission.Has(target.Permissions, int64(permission.Admin)) && !requester.IsOwner {
+		writeError(w, http.StatusMethodNotAllowed, "Only the instance owner can delete an admin.")
+		return
+	}
+
+	if err := s.users.Delete(ctx, userID); err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to delete user.")
+		return
+	}
+
+	writeJSON(w, http.StatusOK, publicUser(target))
+}
+
+// handleUsersImportFromPlex is ported from Seerr's
+// server/routes/user/index.ts '/import-from-plex' (MIT).
+//
+// Deviation (wiki rule 1): Seerr always uses a hardcoded "owner" user
+// (id === 1)'s Plex token. Castrarium has no single hardcoded owner id, so
+// it uses the requesting admin's own linked Plex token instead.
+//
+// Deviation (wiki rule 1): Seerr also checks that the Plex account has
+// library access on the configured server (checkUserAccess), which needs
+// Settings > Media Servers' machineId - that page doesn't exist yet
+// (#29/#30), so friends are imported directly from the Plex friends list
+// without that check.
+//
+// Deviation (wiki rule 1): new Plex-linked users are created with
+// Permissions: 0 - there's no default-permissions setting yet to draw
+// from.
+func (s *Server) handleUsersImportFromPlex(w http.ResponseWriter, r *http.Request) {
+	requester, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+
+	if requester.PlexToken == nil || *requester.PlexToken == "" {
+		writeError(w, http.StatusBadRequest, "Your account has no linked Plex token to import friends with.")
+		return
+	}
+
+	var body struct {
+		PlexIDs []string `json:"plexIds"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+
+	friends, err := auth.GetFriends(*requester.PlexToken)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to fetch Plex friends.")
+		return
+	}
+
+	wantsID := func(id string) bool {
+		if len(body.PlexIDs) == 0 {
+			return true
+		}
+		for _, want := range body.PlexIDs {
+			if want == id {
+				return true
+			}
+		}
+		return false
+	}
+
+	ctx := r.Context()
+	created := make([]map[string]any, 0)
+	refreshed := 0
+	for _, friend := range friends {
+		if friend.Email == "" {
+			continue
+		}
+
+		existing, err := s.users.GetByPlexID(ctx, friend.ID)
+		if err != nil {
+			existing, err = s.users.GetByEmail(ctx, friend.Email)
+		}
+
+		if err == nil && existing != nil {
+			username := friend.Username
+			thumb := friend.Thumb
+			if existing.PlexID == nil {
+				plexID := friend.ID
+				_ = s.users.UpdatePlexIdentity(ctx, existing.ID, &plexID, &username, requester.PlexToken, &thumb)
+			} else {
+				_ = s.users.UpdatePlexIdentity(ctx, existing.ID, existing.PlexID, &username, existing.PlexToken, &thumb)
+			}
+			refreshed++
+			continue
+		}
+
+		if !wantsID(friend.ID) {
+			continue
+		}
+
+		plexID := friend.ID
+		username := friend.Username
+		thumb := friend.Thumb
+		newUser := &user.User{
+			Email:        friend.Email,
+			DisplayName:  friend.Title,
+			PlexID:       &plexID,
+			PlexUsername: &username,
+			PlexToken:    nil,
+			Avatar:       &thumb,
+			Permissions:  0,
+		}
+		if strings.TrimSpace(newUser.DisplayName) == "" {
+			newUser.DisplayName = friend.Username
+		}
+		if err := s.users.Create(ctx, newUser); err != nil {
+			continue
+		}
+		created = append(created, publicUser(newUser))
+	}
+
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"createdUsers":   created,
+		"refreshedUsers": refreshed,
+	})
 }

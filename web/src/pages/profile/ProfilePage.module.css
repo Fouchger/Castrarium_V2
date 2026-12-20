@@ -1,0 +1,202 @@
+.content {
+  padding: 16px 24px 24px;
+  max-width: 900px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 20px 24px;
+  margin-bottom: 24px;
+  border: 1px solid var(--shell-border);
+  border-radius: 10px;
+  background: var(--shell-sidebar-bg);
+}
+
+.avatar {
+  width: 72px;
+  height: 72px;
+  border-radius: 999px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: var(--shell-input-bg);
+}
+
+.avatarFallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: var(--accent);
+  color: var(--shell-on-accent);
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.identity {
+  min-width: 0;
+}
+
+.nameRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.displayName {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--shell-text);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--accent-bg);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.email {
+  margin: 4px 0 0;
+  color: var(--shell-muted);
+  font-size: 14px;
+}
+
+.memberSince {
+  margin: 4px 0 0;
+  color: var(--shell-muted);
+  font-size: 13px;
+}
+
+.fieldRow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.input {
+  width: 100%;
+  max-width: 320px;
+  height: 38px;
+  padding-inline: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--shell-border);
+  background: var(--shell-input-bg);
+  color: var(--shell-text);
+  font: inherit;
+  box-sizing: border-box;
+}
+
+.input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.passwordWrap {
+  position: relative;
+  display: flex;
+  width: 100%;
+  max-width: 320px;
+}
+
+.passwordWrap .input {
+  padding-right: 40px;
+  max-width: none;
+}
+
+.passwordToggle {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--shell-muted);
+  cursor: pointer;
+}
+
+.passwordToggle:hover {
+  color: var(--shell-text);
+}
+
+.passwordToggle svg {
+  width: 16px;
+  height: 16px;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.saveButton {
+  align-self: flex-start;
+  height: 36px;
+  padding-inline: 18px;
+  border: none;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--shell-on-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.saveButton:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.saveButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.message {
+  font-size: 13px;
+}
+
+.messageSuccess {
+  color: #4ade80;
+}
+
+.messageError {
+  color: #fca5a5;
+}
+
+.permissionBadges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.permissionBadge {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--shell-border);
+  background: var(--shell-input-bg);
+  color: var(--shell-text);
+  font-size: 12px;
+}
+
+.emptyNote {
+  color: var(--shell-muted);
+  font-size: 13px;
+}

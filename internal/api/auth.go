@@ -19,12 +19,14 @@ package api
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"strconv"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Fouchger/Castrarium/internal/auth"
+	"github.com/Fouchger/Castrarium/internal/permission"
 	"github.com/Fouchger/Castrarium/internal/user"
 )
 
@@ -34,6 +36,8 @@ func (s *Server) mountAuth(r chi.Router) {
 		r.Post("/plex", s.handleAuthPlex)
 		r.Post("/jellyfin", s.handleAuthJellyfin)
 		r.Post("/logout", s.handleAuthLogout)
+		r.Post("/reset-password", s.handleAuthResetPasswordRequest)
+		r.Post("/reset-password/{token}", s.handleAuthResetPasswordComplete)
 	})
 }
 
@@ -48,6 +52,10 @@ func publicUser(u *user.User) map[string]any {
 		"displayName": u.DisplayName,
 		"avatar":      u.Avatar,
 		"isAdmin":     u.IsAdmin,
+		"isOwner":     u.IsOwner,
+		"permissions": u.Permissions,
+		"hasPassword": u.PasswordHash != nil,
+		"createdAt":   u.CreatedAt,
 	}
 }
 
@@ -126,6 +134,8 @@ func (s *Server) handleAuthPlex(w http.ResponseWriter, r *http.Request) {
 			PlexToken:    &body.AuthToken,
 			Avatar:       &account.Thumb,
 			IsAdmin:      true,
+			Permissions:  int64(permission.Admin),
+			IsOwner:      true,
 		}
 		if err := s.users.Create(ctx, u); err != nil {
 			writeError(w, http.StatusInternalServerError, "Unable to authenticate.")
@@ -147,5 +157,70 @@ func (s *Server) handleAuthJellyfin(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
 	s.sessions.Destroy(w, r)
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+// handleAuthResetPasswordRequest ported from Seerr's server/routes/auth.ts
+// '/reset-password' (MIT). Always returns 200 regardless of whether the
+// email exists, so the response itself never reveals which emails are
+// registered.
+//
+// Deviation (wiki rule 1): Seerr emails the reset link via its
+// notification-agent system, which Castrarium hasn't built yet (Settings >
+// Notifications is still a stub, like the TMDB-key gradual-degradation
+// pattern elsewhere in this codebase) - so the link is logged server-side
+// instead of mailed.
+func (s *Server) handleAuthResetPasswordRequest(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Email string `json:"email"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+
+	if body.Email != "" {
+		if u, err := s.users.GetByEmail(r.Context(), body.Email); err == nil {
+			if token, err := s.resetTokens.Create(r.Context(), u.ID); err == nil {
+				slog.Info("password reset requested",
+					"email", body.Email,
+					"note", "no mailer configured yet; deliver this link manually",
+					"link", "/resetpassword/"+token)
+			}
+		}
+	}
+
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+// handleAuthResetPasswordComplete ported from Seerr's server/routes/auth.ts
+// '/reset-password/:guid' (MIT), same 8-character minimum and message.
+func (s *Server) handleAuthResetPasswordComplete(w http.ResponseWriter, r *http.Request) {
+	token := chi.URLParam(r, "token")
+
+	var body struct {
+		Password string `json:"password"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Password) < 8 {
+		writeError(w, http.StatusBadRequest, "Password must be at least 8 characters long.")
+		return
+	}
+
+	ctx := r.Context()
+	userID, err := s.resetTokens.UserID(ctx, token)
+	if err != nil || userID == "" {
+		writeError(w, http.StatusBadRequest, "Invalid or expired password reset link.")
+		return
+	}
+
+	hash, err := auth.HashPassword(body.Password)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to reset password.")
+		return
+	}
+
+	if err := s.users.UpdatePasswordHash(ctx, userID, hash); err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to reset password.")
+		return
+	}
+	_ = s.resetTokens.Delete(ctx, token)
+
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }

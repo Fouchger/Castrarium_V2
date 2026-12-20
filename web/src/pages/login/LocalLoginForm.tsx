@@ -6,6 +6,7 @@
 // hand; no demo-mode or password-reset-link wiring yet (reset lands with
 // issue #23/#24).
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { EyeIcon, EyeOffIcon, LoginIcon } from '../../components/Layout/icons';
 import styles from './LoginForm.module.css';
 
@@ -102,6 +103,10 @@ export default function LocalLoginForm({ onSuccess }: LocalLoginFormProps) {
         <LoginIcon className={styles.submitIcon} />
         <span>{isSubmitting ? 'Signing In…' : 'Sign In'}</span>
       </button>
+
+      <Link to="/resetpassword" className={styles.forgotPassword}>
+        Forgot password?
+      </Link>
     </form>
   );
 }
