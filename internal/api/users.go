@@ -33,6 +33,7 @@ func (s *Server) mountUsers(r chi.Router) {
 			r.Post("/import-from-plex", s.handleUsersImportFromPlex)
 			r.Put("/{userID}", s.handleUsersUpdate)
 			r.Delete("/{userID}", s.handleUsersDelete)
+			r.Post("/{userID}/reset-password-link", s.handleUsersResetPasswordLink)
 		})
 
 		// GET /{userID} is available to any logged-in user for their own
@@ -138,6 +139,8 @@ func (s *Server) handleUsersChangeMyPassword(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusInternalServerError, "Unable to update password.")
 		return
 	}
+	// Sign every other device out; the session that made the change stays.
+	_ = s.sessions.RevokeUser(r.Context(), u.ID, r)
 
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
@@ -311,6 +314,10 @@ func (s *Server) handleUsersUpdate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Unable to update user.")
 		return
 	}
+	if body.Permissions != nil && *body.Permissions != target.Permissions {
+		// Force re-authentication after a permission change.
+		_ = s.sessions.RevokeUser(ctx, userID, keepIfSelf(r, requester.ID, userID))
+	}
 
 	u, err := s.users.GetByID(ctx, userID)
 	if err != nil {
@@ -353,6 +360,9 @@ func (s *Server) handleUsersBulkUpdate(w http.ResponseWriter, r *http.Request) {
 		if err := s.users.Update(ctx, id, nil, &body.Permissions); err != nil {
 			continue
 		}
+		if target.Permissions != body.Permissions {
+			_ = s.sessions.RevokeUser(ctx, id, nil)
+		}
 		target.Permissions = body.Permissions
 		updated = append(updated, publicUser(target))
 	}
@@ -387,6 +397,7 @@ func (s *Server) handleUsersDelete(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Unable to delete user.")
 		return
 	}
+	_ = s.sessions.RevokeUser(ctx, userID, nil)
 
 	writeJSON(w, http.StatusOK, publicUser(target))
 }
@@ -459,7 +470,7 @@ func (s *Server) handleUsersImportFromPlex(w http.ResponseWriter, r *http.Reques
 			thumb := friend.Thumb
 			if existing.PlexID == nil {
 				plexID := friend.ID
-				_ = s.users.UpdatePlexIdentity(ctx, existing.ID, &plexID, &username, requester.PlexToken, &thumb)
+				_ = s.users.UpdatePlexIdentity(ctx, existing.ID, &plexID, &username, nil, &thumb)
 			} else {
 				_ = s.users.UpdatePlexIdentity(ctx, existing.ID, existing.PlexID, &username, existing.PlexToken, &thumb)
 			}
@@ -495,5 +506,46 @@ func (s *Server) handleUsersImportFromPlex(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"createdUsers":   created,
 		"refreshedUsers": refreshed,
+	})
+}
+
+// keepIfSelf returns r (keep the caller's own session) when requester
+// changed their own account, else nil (revoke every session of the target).
+func keepIfSelf(r *http.Request, requesterID, targetID string) *http.Request {
+	if requesterID == targetID {
+		return r
+	}
+	return nil
+}
+
+// handleUsersResetPasswordLink lets a user manager generate a one-hour
+// password-reset link for a user, to hand over out-of-band. This is the
+// delivery path while no mailer/notification agent exists: the public
+// reset request no longer writes tokens to the server log.
+func (s *Server) handleUsersResetPasswordLink(w http.ResponseWriter, r *http.Request) {
+	requester, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+
+	ctx := r.Context()
+	target, err := s.users.GetByID(ctx, chi.URLParam(r, "userID"))
+	if err != nil {
+		writeError(w, http.StatusNotFound, "User not found.")
+		return
+	}
+	if !canModifyUser(target, requester) {
+		writeError(w, http.StatusForbidden, "You do not have permission to modify this user.")
+		return
+	}
+
+	token, err := s.resetTokens.Create(ctx, target.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to create a reset link.")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"link":      "/resetpassword/" + token,
+		"expiresIn": 3600,
 	})
 }

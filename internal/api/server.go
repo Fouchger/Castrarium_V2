@@ -23,6 +23,7 @@ type Server struct {
 	users       *user.Repository
 	sessions    *auth.SessionStore
 	resetTokens *auth.ResetStore
+	limiter     *auth.RateLimiter
 	settings    *settings.Repository
 	tmdb        *tmdb.Client
 }
@@ -36,6 +37,7 @@ func New(db *pgxpool.Pool, rdb *redis.Client, tmdbAPIKey string) http.Handler {
 		users:       user.NewRepository(db),
 		sessions:    auth.NewSessionStore(rdb),
 		resetTokens: auth.NewResetStore(rdb),
+		limiter:     auth.NewRateLimiter(rdb),
 		settings:    settings.NewRepository(db),
 		tmdb:        tmdb.New(tmdbAPIKey),
 	}
@@ -48,6 +50,7 @@ func New(db *pgxpool.Pool, rdb *redis.Client, tmdbAPIKey string) http.Handler {
 
 	r.Get("/healthz", s.handleHealthz)
 	r.Route("/api/v1", func(r chi.Router) {
+		r.Use(csrfProtect)
 		r.Get("/status", s.handleStatus)
 		r.Get("/backdrops", s.handleBackdrops)
 		r.Get("/dashboard", s.handleDashboard)

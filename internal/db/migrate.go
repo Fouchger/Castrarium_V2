@@ -31,6 +31,17 @@ CREATE TABLE IF NOT EXISTS users (
 ALTER TABLE users ADD COLUMN IF NOT EXISTS permissions BIGINT NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS is_owner BOOLEAN NOT NULL DEFAULT FALSE;
 
+-- At most one instance owner, even under concurrent first-user bootstraps
+-- (#255). Skipped (with a notice) on databases that already hold several
+-- owners from before this guard existed, so startup never fails on them.
+DO $$
+BEGIN
+	CREATE UNIQUE INDEX IF NOT EXISTS users_single_owner ON users (is_owner) WHERE is_owner;
+EXCEPTION WHEN unique_violation THEN
+	RAISE NOTICE 'users_single_owner not created: multiple owners already exist';
+END
+$$;
+
 -- Singleton row (id is always TRUE) holding app-wide settings an admin
 -- configures through Settings > General, e.g. a self-supplied TMDB API
 -- key instead of the TMDB_API_KEY env var - see internal/settings.

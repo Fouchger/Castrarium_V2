@@ -9,6 +9,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -17,7 +18,11 @@ import (
 const (
 	CookieName    = "castrarium_session"
 	sessionPrefix = "session:"
-	sessionTTL    = 30 * 24 * time.Hour
+	// userSessionsPrefix indexes each user's live session tokens
+	// (a Redis set) so they can all be revoked on password change/reset,
+	// user deletion, a permission change, or "sign out everywhere".
+	userSessionsPrefix = "usersessions:"
+	sessionTTL         = 30 * 24 * time.Hour
 )
 
 type SessionStore struct {
@@ -36,25 +41,45 @@ func newToken() (string, error) {
 	return hex.EncodeToString(b), nil
 }
 
-// Create issues a new session for userID and sets its cookie on w.
-func (s *SessionStore) Create(ctx context.Context, w http.ResponseWriter, userID string) error {
+// IsSecureRequest reports whether the client connection is HTTPS, either
+// directly or as reported by a TLS-terminating reverse proxy.
+func IsSecureRequest(r *http.Request) bool {
+	if r.TLS != nil {
+		return true
+	}
+	return strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+}
+
+func sessionCookie(r *http.Request, value string, maxAge int) *http.Cookie {
+	return &http.Cookie{
+		Name:     CookieName,
+		Value:    value,
+		Path:     "/",
+		MaxAge:   maxAge,
+		HttpOnly: true,
+		Secure:   IsSecureRequest(r),
+		SameSite: http.SameSiteLaxMode,
+	}
+}
+
+// Create issues a new session for userID and sets its cookie on w. The
+// cookie is marked Secure whenever the request arrived over HTTPS (directly
+// or via X-Forwarded-Proto from a TLS-terminating proxy).
+func (s *SessionStore) Create(ctx context.Context, w http.ResponseWriter, r *http.Request, userID string) error {
 	token, err := newToken()
 	if err != nil {
 		return err
 	}
 
-	if err := s.redis.Set(ctx, sessionPrefix+token, userID, sessionTTL).Err(); err != nil {
+	pipe := s.redis.TxPipeline()
+	pipe.Set(ctx, sessionPrefix+token, userID, sessionTTL)
+	pipe.SAdd(ctx, userSessionsPrefix+userID, token)
+	pipe.Expire(ctx, userSessionsPrefix+userID, sessionTTL)
+	if _, err := pipe.Exec(ctx); err != nil {
 		return err
 	}
 
-	http.SetCookie(w, &http.Cookie{
-		Name:     CookieName,
-		Value:    token,
-		Path:     "/",
-		MaxAge:   int(sessionTTL.Seconds()),
-		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
-	})
+	http.SetCookie(w, sessionCookie(r, token, int(sessionTTL.Seconds())))
 	return nil
 }
 
@@ -77,15 +102,42 @@ func (s *SessionStore) UserID(r *http.Request) string {
 // cookie on w.
 func (s *SessionStore) Destroy(w http.ResponseWriter, r *http.Request) {
 	if cookie, err := r.Cookie(CookieName); err == nil {
-		_ = s.redis.Del(r.Context(), sessionPrefix+cookie.Value).Err()
+		ctx := r.Context()
+		if userID, err := s.redis.Get(ctx, sessionPrefix+cookie.Value).Result(); err == nil {
+			_ = s.redis.SRem(ctx, userSessionsPrefix+userID, cookie.Value).Err()
+		}
+		_ = s.redis.Del(ctx, sessionPrefix+cookie.Value).Err()
 	}
 
-	http.SetCookie(w, &http.Cookie{
-		Name:     CookieName,
-		Value:    "",
-		Path:     "/",
-		MaxAge:   -1,
-		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
-	})
+	http.SetCookie(w, sessionCookie(r, "", -1))
+}
+
+// RevokeUser deletes every session belonging to userID, except the one
+// named by keep's cookie (pass nil to revoke all of them, including the
+// caller's own). Used on password change/reset, user deletion, permission
+// changes and "sign out everywhere".
+func (s *SessionStore) RevokeUser(ctx context.Context, userID string, keep *http.Request) error {
+	keepToken := ""
+	if keep != nil {
+		if c, err := keep.Cookie(CookieName); err == nil {
+			keepToken = c.Value
+		}
+	}
+
+	key := userSessionsPrefix + userID
+	tokens, err := s.redis.SMembers(ctx, key).Result()
+	if err != nil {
+		return err
+	}
+
+	pipe := s.redis.TxPipeline()
+	for _, t := range tokens {
+		if t == keepToken {
+			continue
+		}
+		pipe.Del(ctx, sessionPrefix+t)
+		pipe.SRem(ctx, key, t)
+	}
+	_, err = pipe.Exec(ctx)
+	return err
 }

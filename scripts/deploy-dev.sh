@@ -25,6 +25,9 @@ fi
 echo "==> Pulling latest dev..."
 git pull --ff-only origin dev
 
+echo "==> Syncing secrets..."
+bash scripts/sync-secrets.sh docker-compose.dev.yml
+
 echo "==> Building images..."
 docker compose -f docker-compose.dev.yml build
 

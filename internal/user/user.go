@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -205,4 +206,33 @@ func (r *Repository) UpdatePasswordHash(ctx context.Context, id string, hash str
 func (r *Repository) Delete(ctx context.Context, id string) error {
 	_, err := r.db.Exec(ctx, `DELETE FROM users WHERE id = $1`, id)
 	return err
+}
+
+// ErrOwnerExists is returned by CreateOwner when the instance already has
+// users (i.e. someone else bootstrapped it first).
+var ErrOwnerExists = errors.New("instance already has an owner")
+
+// CreateOwner inserts the first user as the instance owner, atomically: the
+// insert only happens if the users table is empty, and a unique partial
+// index on is_owner (see db.Migrate) makes two concurrent bootstraps
+// impossible - the loser gets ErrOwnerExists instead of a second owner.
+func (r *Repository) CreateOwner(ctx context.Context, u *User) error {
+	u.ID = uuid.NewString()
+	u.IsOwner = true
+	tag, err := r.db.Exec(ctx, `
+		INSERT INTO users (id, email, display_name, password_hash, plex_id, plex_username, plex_token, avatar, is_admin, permissions, is_owner)
+		SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
+		WHERE NOT EXISTS (SELECT 1 FROM users)`,
+		u.ID, u.Email, u.DisplayName, u.PasswordHash, u.PlexID, u.PlexUsername, u.PlexToken, u.Avatar, u.IsAdmin, u.Permissions, u.IsOwner)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return ErrOwnerExists
+		}
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrOwnerExists
+	}
+	return nil
 }
