@@ -21,6 +21,11 @@
 Direct GPL-3.0 -> GPL-3.0, no compatibility concerns. Being Go (matching Castrarium's own stack)
 makes this one of the more directly reusable sources for the books phase's metadata layer.
 
+## Upstream reference
+
+None yet - nothing has been ported. On the first port, record the upstream commit and release
+here (see the ledger README).
+
 ## What's been ported
 
 Nothing yet. When code is ported or closely translated from this project:

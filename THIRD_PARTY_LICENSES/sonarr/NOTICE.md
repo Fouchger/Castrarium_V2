@@ -12,6 +12,13 @@
 
 Direct GPL-3.0 -> GPL-3.0, no compatibility concerns.
 
+## Upstream reference
+
+- **Audit baseline (pinned 2026-12-21):** `develop` at commit `f8e9c8e6c363f4d8a225332f772afcff858f1109`
+  (2026-12-20), latest release **v4.0.20.3014**.
+- **Caveat:** ported 2026-12-20 from then-current `develop`, before any commit was recorded; see
+  the Seerr NOTICE for how the baseline is used.
+
 ## What's been ported
 
 When code is ported or closely translated from this project:
@@ -30,3 +37,4 @@ When code is ported or closely translated from this project:
 | 2026-12-20 | `web/src/components/Layout/PageHeading.tsx` | `frontend/src/Components/Page/PageHeading.tsx` | Small "Scope · Title" heading line (not a large `<h1>`), confirmed against a live Sonarr instance's "Activity · Queue" heading. Dropped the `meta` array prop (no page needs it yet). |
 | 2026-12-20 | `web/src/components/Layout/SectionCard.tsx` | `frontend/src/Components/FieldSet.tsx`, `frontend/src/Components/SectionHeading.tsx` | Title/description above a bordered card, confirmed against a live Sonarr instance's General settings page ("Host"/"Security" sections). |
 | 2026-12-20 | `web/src/components/Layout/SettingsRow.tsx` | `frontend/src/Components/Form/{FormRow,FormLabel,FormInputHelpText}.tsx` | Simplified into one component: label/description left, control right, divider between rows. Drops react-hook-form wiring, the isAdvanced toggle, and per-input-type special-casing no Phase 2 field needs yet. |
+| 2026-12-20 | `web/src/pages/settings/SettingsLayout.tsx`, `web/src/pages/system/SystemLayout.tsx` | `frontend/src/Components/Page/Sidebar/PageSidebar.tsx` (pattern only) | *Informed by*, not a translation: one page with subsections navigated from the left sidebar instead of a top tab bar. Added by the P2 provenance audit (#267). |
