@@ -18,10 +18,15 @@
 package api
 
 import (
+	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
+	"os"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -36,9 +41,38 @@ func (s *Server) mountAuth(r chi.Router) {
 		r.Post("/plex", s.handleAuthPlex)
 		r.Post("/jellyfin", s.handleAuthJellyfin)
 		r.Post("/logout", s.handleAuthLogout)
+		r.Post("/logout-all", s.handleAuthLogoutAll)
 		r.Post("/reset-password", s.handleAuthResetPasswordRequest)
 		r.Post("/reset-password/{token}", s.handleAuthResetPasswordComplete)
 	})
+}
+
+// Login throttling: per-IP attempts and per-account failures per window.
+const (
+	loginWindow       = 15 * time.Minute
+	loginIPLimit      = 30
+	loginAccountLimit = 10
+	resetIPLimit      = 10
+	resetAccountLimit = 3
+)
+
+// throttle counts one attempt against key and writes a 429 (returning
+// false) once limit is exceeded within window.
+func (s *Server) throttle(w http.ResponseWriter, r *http.Request, key string, limit int, window time.Duration) bool {
+	ok, wait := s.limiter.Hit(r.Context(), key, limit, window)
+	if !ok {
+		tooManyRequests(w, wait)
+	}
+	return ok
+}
+
+func tooManyRequests(w http.ResponseWriter, wait time.Duration) {
+	secs := int(wait.Seconds())
+	if secs < 1 {
+		secs = 1
+	}
+	w.Header().Set("Retry-After", strconv.Itoa(secs))
+	writeError(w, http.StatusTooManyRequests, "Too many attempts. Please try again later.")
 }
 
 func writeError(w http.ResponseWriter, status int, message string) {
@@ -70,13 +104,36 @@ func (s *Server) handleAuthLocal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	u, err := s.users.GetByEmail(r.Context(), body.Email)
-	if err != nil || u.PasswordHash == nil || !auth.CheckPassword(*u.PasswordHash, body.Password) {
-		writeError(w, http.StatusForbidden, "Access denied.")
+	ctx := r.Context()
+	email := strings.ToLower(strings.TrimSpace(body.Email))
+	ipKey := auth.Key("login-ip", clientIP(r))
+	acctKey := auth.Key("login-acct", email)
+
+	if !s.throttle(w, r, ipKey, loginIPLimit, loginWindow) {
+		return
+	}
+	// Per-account lockout: counts failures only, so the real owner's
+	// successful logins never trip it, but an attacker guessing passwords
+	// (from any number of IPs) is stopped.
+	if blocked, wait := s.limiter.Blocked(ctx, acctKey, loginAccountLimit); blocked {
+		tooManyRequests(w, wait)
 		return
 	}
 
-	if err := s.sessions.Create(r.Context(), w, u.ID); err != nil {
+	u, err := s.users.GetByEmail(ctx, body.Email)
+	var hash *string
+	if err == nil {
+		hash = u.PasswordHash
+	}
+	// Always one bcrypt comparison, whether or not the email exists.
+	if ok := auth.CheckPasswordConstantTime(hash, body.Password); err != nil || !ok {
+		s.limiter.Hit(ctx, acctKey, loginAccountLimit, loginWindow)
+		writeError(w, http.StatusForbidden, "Access denied.")
+		return
+	}
+	s.limiter.Reset(ctx, acctKey)
+
+	if err := s.sessions.Create(ctx, w, r, u.ID); err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to authenticate.")
 		return
 	}
@@ -85,6 +142,9 @@ func (s *Server) handleAuthLocal(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAuthPlex(w http.ResponseWriter, r *http.Request) {
+	if !s.throttle(w, r, auth.Key("plex-ip", clientIP(r)), loginIPLimit, loginWindow) {
+		return
+	}
 	var body struct {
 		AuthToken string `json:"authToken"`
 	}
@@ -127,6 +187,15 @@ func (s *Server) handleAuthPlex(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
+		// First-user bootstrap. If CASTRARIUM_SETUP_TOKEN is set, the caller
+		// must present it (X-Setup-Token), so a freshly exposed instance
+		// can't be claimed by whoever logs in first.
+		if want := os.Getenv("CASTRARIUM_SETUP_TOKEN"); want != "" &&
+			subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Setup-Token")), []byte(want)) != 1 {
+			writeError(w, http.StatusForbidden, "A valid setup token is required to create the first account.")
+			return
+		}
+
 		u = &user.User{
 			Email:        account.Email,
 			DisplayName:  account.Username,
@@ -136,15 +205,19 @@ func (s *Server) handleAuthPlex(w http.ResponseWriter, r *http.Request) {
 			Avatar:       &account.Thumb,
 			IsAdmin:      true,
 			Permissions:  int64(permission.Admin),
-			IsOwner:      true,
 		}
-		if err := s.users.Create(ctx, u); err != nil {
+		// Atomic: only one concurrent bootstrap can win.
+		if err := s.users.CreateOwner(ctx, u); err != nil {
+			if errors.Is(err, user.ErrOwnerExists) {
+				writeError(w, http.StatusForbidden, "Access denied.")
+				return
+			}
 			writeError(w, http.StatusInternalServerError, "Unable to authenticate.")
 			return
 		}
 	}
 
-	if err := s.sessions.Create(ctx, w, u.ID); err != nil {
+	if err := s.sessions.Create(ctx, w, r, u.ID); err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to authenticate.")
 		return
 	}
@@ -178,12 +251,18 @@ func (s *Server) handleAuthResetPasswordRequest(w http.ResponseWriter, r *http.R
 	_ = json.NewDecoder(r.Body).Decode(&body)
 
 	if body.Email != "" {
-		if u, err := s.users.GetByEmail(r.Context(), body.Email); err == nil {
-			if token, err := s.resetTokens.Create(r.Context(), u.ID); err == nil {
-				slog.Info("password reset requested",
-					"email", body.Email,
-					"note", "no mailer configured yet; deliver this link manually",
-					"link", "/resetpassword/"+token)
+		email := strings.ToLower(strings.TrimSpace(body.Email))
+		// Throttle per IP and per target email, but always answer 200 so the
+		// response never reveals whether the email is registered.
+		ipOK, _ := s.limiter.Hit(r.Context(), auth.Key("reset-ip", clientIP(r)), resetIPLimit, loginWindow)
+		acctOK, _ := s.limiter.Hit(r.Context(), auth.Key("reset-acct", email), resetAccountLimit, loginWindow)
+		if ipOK && acctOK {
+			if u, err := s.users.GetByEmail(r.Context(), body.Email); err == nil {
+				// The token is deliberately NOT logged. With no mailer, an
+				// admin generates a reset link from Users > (user) instead
+				// (POST /users/{id}/reset-password-link).
+				slog.Info("password reset requested", "userId", u.ID,
+					"note", "no mailer configured; an admin can generate a reset link for this user")
 			}
 		}
 	}
@@ -194,6 +273,9 @@ func (s *Server) handleAuthResetPasswordRequest(w http.ResponseWriter, r *http.R
 // handleAuthResetPasswordComplete ported from Seerr's server/routes/auth.ts
 // '/reset-password/:guid' (MIT), same 8-character minimum and message.
 func (s *Server) handleAuthResetPasswordComplete(w http.ResponseWriter, r *http.Request) {
+	if !s.throttle(w, r, auth.Key("reset-complete-ip", clientIP(r)), loginIPLimit, loginWindow) {
+		return
+	}
 	token := chi.URLParam(r, "token")
 
 	var body struct {
@@ -222,6 +304,23 @@ func (s *Server) handleAuthResetPasswordComplete(w http.ResponseWriter, r *http.
 		return
 	}
 	_ = s.resetTokens.Delete(ctx, token)
+	// A reset signs the account out everywhere, including whoever knew the old password.
+	_ = s.sessions.RevokeUser(ctx, userID, nil)
 
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+// handleAuthLogoutAll signs the current user out of every session on every
+// device ("sign out everywhere"), including this one.
+func (s *Server) handleAuthLogoutAll(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	if err := s.sessions.RevokeUser(r.Context(), u.ID, nil); err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to sign out.")
+		return
+	}
+	s.sessions.Destroy(w, r)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }

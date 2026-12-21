@@ -158,11 +158,11 @@ configure_env() {
 }
 
 bring_stack_up() {
-	(cd "${CASTRARIUM_DIR}" && docker compose up -d --build)
+	(cd "${CASTRARIUM_DIR}" && bash scripts/sync-secrets.sh && docker compose up -d --build)
 }
 
 update_and_rebuild() {
-	(cd "${CASTRARIUM_DIR}" && git pull --ff-only && docker compose up -d --build)
+	(cd "${CASTRARIUM_DIR}" && git pull --ff-only && bash scripts/sync-secrets.sh && docker compose up -d --build)
 }
 
 docker_menu() {
