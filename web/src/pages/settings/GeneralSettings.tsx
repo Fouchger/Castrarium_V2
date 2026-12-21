@@ -4,6 +4,7 @@ import SettingsRow from '../../components/Layout/SettingsRow';
 import { useCurrentUser } from '../../lib/useCurrentUser';
 import { hasPermission, Permission } from '../../lib/permissions';
 import ApiKeySetting from './ApiKeySetting';
+import HostSettings from './HostSettings';
 import ApplicationSettings from './ApplicationSettings';
 import DateFormatSetting from './DateFormatSetting';
 import ThemeSetting from './ThemeSetting';
@@ -67,6 +68,7 @@ export default function GeneralSettings() {
             </SettingsRow>
           </SectionCard>
         )}
+        {hasPermission(user.permissions, Permission.ADMIN) && <HostSettings />}
       </div>
     </div>
   );

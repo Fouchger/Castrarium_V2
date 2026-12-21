@@ -8,6 +8,7 @@ import (
 	"context"
 	"flag"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -20,6 +21,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/api"
 	"github.com/Fouchger/Castrarium/internal/config"
 	"github.com/Fouchger/Castrarium/internal/db"
+	"github.com/Fouchger/Castrarium/internal/hostconfig"
 	"github.com/Fouchger/Castrarium/internal/queue"
 	"github.com/Fouchger/Castrarium/internal/settings"
 	"github.com/Fouchger/Castrarium/internal/worker"
@@ -65,6 +67,16 @@ func main() {
 		}
 	}
 
+	// Host, proxy and log settings saved in the app take effect here.
+	host, err := hostconfig.Load(ctx, pool)
+	if err != nil {
+		slog.Error("using default host settings", "error", err)
+	}
+	hostconfig.Apply(host)
+	if !hostconfig.EnvOverrides().Listen {
+		cfg.HTTPAddr = listenAddr(host)
+	}
+
 	rdb := redis.NewClient(&redis.Options{Addr: cfg.RedisAddr, Password: cfg.RedisPassword})
 	defer func() { _ = rdb.Close() }()
 
@@ -85,6 +97,19 @@ func main() {
 		slog.Error("unknown role", "role", *role)
 		os.Exit(1)
 	}
+}
+
+// listenAddr falls back to the default when the saved address cannot be
+// bound, so a mistake in Settings never locks an admin out.
+func listenAddr(c hostconfig.Config) string {
+	addr := c.ListenAddr()
+	l, err := net.Listen("tcp", addr)
+	if err != nil {
+		slog.Error("saved listen address unusable; using the default", "addr", addr, "error", err)
+		return config.DefaultHTTPAddr
+	}
+	_ = l.Close()
+	return addr
 }
 
 func runAPI(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, rdb *redis.Client) {
