@@ -7,16 +7,26 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import logoMark from '../../assets/brand/logo-mark.svg';
 import useAppInfo from '../../hooks/useAppInfo';
-import { SearchIcon } from './icons';
+import { MenuIcon, SearchIcon } from './icons';
 import UserMenu from './UserMenu';
 import styles from './TopBar.module.css';
 
-export default function TopBar() {
+export default function TopBar({ menuOpen, onToggleMenu }: { menuOpen: boolean; onToggleMenu: () => void }) {
   const [searchValue, setSearchValue] = useState('');
   const { appTitle } = useAppInfo();
 
   return (
     <header className={styles.topBar}>
+      <button
+        type="button"
+        className={styles.menuButton}
+        aria-label="Menu"
+        aria-expanded={menuOpen}
+        aria-controls="app-sidebar"
+        onClick={onToggleMenu}
+      >
+        <MenuIcon width={22} height={22} />
+      </button>
       <Link to="/" className={styles.brand} aria-label={`${appTitle} home`}>
         <img src={logoMark} alt="" className={styles.logo} />
         <span className={styles.brandName}>{appTitle}</span>

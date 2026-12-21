@@ -25,6 +25,7 @@ interface SidebarChildLink {
 }
 
 interface SidebarLink {
+  badge?: number;
   to: string;
   label: string;
   icon: (props: { className?: string }) => React.ReactElement;
@@ -87,7 +88,7 @@ const bottomGroups: SidebarGroup[] = [
   },
 ];
 
-function SidebarLinkItem({ to, label, icon: LinkIcon, disabled, children }: SidebarLink) {
+function SidebarLinkItem({ to, label, icon: LinkIcon, disabled, children, badge }: SidebarLink) {
   const { pathname } = useLocation();
   // Only a link with children (Settings/System) can be an "active parent" -
   // every path starts with "/", so this must never apply to the Dashboard
@@ -114,6 +115,11 @@ function SidebarLinkItem({ to, label, icon: LinkIcon, disabled, children }: Side
       >
         <LinkIcon className={styles.linkIcon} />
         {label}
+        {!!badge && (
+          <span className={styles.healthBadge} aria-label={`${badge} health issue(s)`}>
+            {badge}
+          </span>
+        )}
       </NavLink>
       {children && isActiveParent && (
         <div className={styles.childLinks}>
@@ -134,7 +140,7 @@ function SidebarLinkItem({ to, label, icon: LinkIcon, disabled, children }: Side
   );
 }
 
-export default function Sidebar() {
+export default function Sidebar({ open, healthIssues }: { open: boolean; healthIssues: number }) {
   const { user } = useCurrentUserState();
   // Seerr shows the Users entry only to user managers.
   const canManageUsers = !!user && hasPermission(user.permissions, Permission.MANAGE_USERS);
@@ -144,7 +150,7 @@ export default function Sidebar() {
       : group
   );
   return (
-    <aside className={styles.sidebar}>
+    <aside id="app-sidebar" className={`${styles.sidebar} ${open ? styles.sidebarOpen : ''}`}>
       <nav className={styles.nav}>
         <div className={styles.scrollArea}>
           {visibleGroups.map((group) => (
@@ -160,7 +166,7 @@ export default function Sidebar() {
           {bottomGroups.map((group) => (
             <div className={styles.group} key={group.links[0].to}>
               {group.links.map((link) => (
-                <SidebarLinkItem key={link.to} {...link} />
+                <SidebarLinkItem key={link.to} {...link} badge={link.to === '/system' ? healthIssues : undefined} />
               ))}
             </div>
           ))}

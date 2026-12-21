@@ -84,3 +84,17 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+.menuButton {
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  padding: 0.25rem;
+}
+
+@media (min-width: 1024px) {
+  .menuButton {
+    display: none;
+  }
+}

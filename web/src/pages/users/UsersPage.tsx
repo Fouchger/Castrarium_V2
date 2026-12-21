@@ -27,6 +27,7 @@ import PermissionTree from '../../components/Layout/PermissionTree';
 import { PersonPlusIcon, TrayDownloadIcon } from '../../components/Layout/icons';
 import { accountTypeLabel, type CurrentUser } from '../../lib/user';
 import useAppInfo from '../../hooks/useAppInfo';
+import { formatDate } from '../../lib/dateFormat';
 import { useCurrentUser } from '../../lib/useCurrentUser';
 import { hasPermission, Permission } from '../../lib/permissions';
 import styles from './UsersPage.module.css';
@@ -259,7 +260,7 @@ export default function UsersPage() {
                       <span className={styles.roleBadge}>{accountTypeLabel(u)}</span>
                     </td>
                     <td>{roleLabel(u)}</td>
-                    <td>{new Date(u.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}</td>
+                    <td>{formatDate(u.createdAt)}</td>
                     <td>
                       <div className={styles.rowActions}>
                         <button

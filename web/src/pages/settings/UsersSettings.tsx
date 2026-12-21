@@ -11,6 +11,7 @@ import PageHeading from '../../components/Layout/PageHeading';
 import PermissionTree from '../../components/Layout/PermissionTree';
 import SectionCard from '../../components/Layout/SectionCard';
 import SettingsRow from '../../components/Layout/SettingsRow';
+import useUnsavedChanges from '../../hooks/useUnsavedChanges';
 import styles from '../profile/settings/FormControls.module.css';
 
 interface UserSettings {
@@ -26,13 +27,18 @@ interface UserSettings {
 
 export default function UsersSettings() {
   const [settings, setSettings] = useState<UserSettings | null>(null);
+  const [savedJson, setSavedJson] = useState('');
+  useUnsavedChanges(settings !== null && JSON.stringify(settings) !== savedJson);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
     fetch('/api/v1/settings/users', { credentials: 'include' })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data) => setSettings(data));
+      .then((data) => {
+        setSettings(data);
+        setSavedJson(JSON.stringify(data));
+      });
   }, []);
 
   if (!settings) {
@@ -59,6 +65,7 @@ export default function UsersSettings() {
         return;
       }
       setSettings(body);
+      setSavedJson(JSON.stringify(body));
       setMessage({ type: 'success', text: 'User settings saved successfully!' });
     } catch {
       setMessage({ type: 'error', text: 'Something went wrong while saving settings.' });

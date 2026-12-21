@@ -5,6 +5,7 @@ import { useCurrentUser } from '../../lib/useCurrentUser';
 import { hasPermission, Permission } from '../../lib/permissions';
 import ApiKeySetting from './ApiKeySetting';
 import ApplicationSettings from './ApplicationSettings';
+import DateFormatSetting from './DateFormatSetting';
 import ThemeSetting from './ThemeSetting';
 import TmdbApiKeySetting from './TmdbApiKeySetting';
 import styles from './GeneralSettings.module.css';
@@ -38,6 +39,9 @@ export default function GeneralSettings() {
             description="Switch between light and dark, or follow your system setting."
           >
             <ThemeSetting />
+          </SettingsRow>
+          <SettingsRow label="Date Format" description="How dates are written on this device.">
+            <DateFormatSetting />
           </SettingsRow>
         </SectionCard>
 
