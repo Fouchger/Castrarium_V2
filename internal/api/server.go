@@ -50,7 +50,7 @@ func New(db *pgxpool.Pool, rdb *redis.Client, tmdbAPIKey string, trustedProxies 
 	r.Use(trustedRealIP(trustedProxies))
 	r.Use(securityHeaders)
 	r.Use(limitBody)
-	r.Use(middleware.Logger)
+	r.Use(requestLogger)
 	r.Use(middleware.Recoverer)
 
 	r.Get("/healthz", s.handleHealthz)
@@ -113,7 +113,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		"commitTag":       version.CommitTag,
 		"updateAvailable": false,
 		"commitsBehind":   0,
-		"restartRequired": false,
+		"restartRequired": s.restartRequired(r),
 		"appTitle":        appTitle,
 		"localLogin":      localLogin,
 		"mediaServerType": mediaServerType,

@@ -211,3 +211,34 @@ func TestSeerrCompatibleEndpoints(t *testing.T) {
 		t.Fatalf("settings/main: %v", main)
 	}
 }
+
+func TestHostSettings(t *testing.T) {
+	h, _ := newTestServer(t)
+	cookie := sessionCookie(t, login(t, h, "owner@example.test", "correct-horse-battery"))
+
+	put := func(body map[string]any) (int, map[string]any) {
+		rec := doJSON(h, http.MethodPut, "/api/v1/settings/host", body, cookie, nil)
+		var out map[string]any
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		return rec.Code, out
+	}
+	proxy := map[string]any{
+		"proxyEnabled": true, "proxyHostname": "proxy.example.test", "proxyPort": 3128,
+		"proxyUsername": "u", "proxyPassword": "p-secret",
+	}
+	code, out := put(proxy)
+	if code != http.StatusOK || out["hasProxyPassword"] != true || out["proxyPassword"] != nil {
+		t.Fatalf("save: %d %v", code, out)
+	}
+	delete(proxy, "proxyPassword")
+	if _, out := put(proxy); out["hasProxyPassword"] != true {
+		t.Fatalf("blank password should keep the stored one: %v", out)
+	}
+	proxy["proxyHostname"] = "other.example.test"
+	if _, out := put(proxy); out["hasProxyPassword"] != false {
+		t.Fatalf("password must not follow a new proxy host: %v", out)
+	}
+	if code, _ := put(map[string]any{"port": 0}); code != http.StatusBadRequest {
+		t.Fatalf("bad port: %d, want 400", code)
+	}
+}

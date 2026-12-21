@@ -53,6 +53,11 @@ func (s *Server) mountSettings(r chi.Router) {
 			r.Put("/notifications/{agentId}", s.handleNotificationAgentPut)
 			r.Post("/notifications/{agentId}/test", s.handleNotificationAgentTest)
 		})
+		r.Group(func(r chi.Router) {
+			r.Use(s.requirePermission(int64(permission.Admin)))
+			r.Get("/host", s.handleSettingsHostGet)
+			r.Put("/host", s.handleSettingsHostPut)
+		})
 		r.Get("/about", scaffold("settings.about"))
 	})
 }
