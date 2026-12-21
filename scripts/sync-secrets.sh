@@ -49,12 +49,39 @@ pg_password="$(get_env_var .env POSTGRES_PASSWORD)"
 
 echo "==> Starting postgres and syncing the database password..."
 "${compose[@]}" up -d postgres >/dev/null
+on_windows_drive() {
+	# A Windows folder seen from WSL (/mnt/c, /mnt/d, ...) is a 9p mount.
+	grep -qi microsoft /proc/version 2>/dev/null && [[ "$(stat -f -c %T . 2>/dev/null)" == "v9fs" ]]
+}
+
+ready=false
 for _ in $(seq 1 60); do
 	if "${compose[@]}" exec -T postgres pg_isready -U castrarium >/dev/null 2>&1; then
+		ready=true
+		break
+	fi
+	# A crash loop never becomes ready, so stop waiting as soon as we see one.
+	if [[ -n "$("${compose[@]}" ps -q --status restarting postgres 2>/dev/null)" ]]; then
 		break
 	fi
 	sleep 1
 done
+
+if [[ "${ready}" != true ]]; then
+	echo "ERROR: postgres did not start. Its last log lines:" >&2
+	"${compose[@]}" logs --tail 15 postgres >&2 || true
+	if on_windows_drive; then
+		cat >&2 <<EOF
+
+This checkout is on a Windows drive ($(pwd)) and you are running from WSL.
+Postgres cannot set permissions on its data folder there. Either:
+  - clone inside WSL instead:  cd ~ && git clone --branch dev <repo> Castrarium-test
+  - or run the same script from Git Bash on Windows.
+First stop this attempt:  docker compose -f ${compose_file} down
+EOF
+	fi
+	exit 1
+fi
 
 # Local-socket connections inside the container are trusted, so this works
 # even when the stored password is still the old default. Single quotes are
@@ -63,3 +90,4 @@ escaped="${pg_password//\'/\'\'}"
 printf "ALTER USER castrarium PASSWORD '%s';\n" "${escaped}" |
 	"${compose[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -q -U castrarium -d castrarium >/dev/null
 echo "==> Database password is in sync with .env"
+echo "    (passwords are stored in $(pwd)/.env and are never printed)"
