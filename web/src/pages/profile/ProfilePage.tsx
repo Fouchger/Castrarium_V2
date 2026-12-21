@@ -11,12 +11,15 @@
 // "view all" arrow instead of real cards.
 import PageHeading from '../../components/Layout/PageHeading';
 import { ChevronRightIcon, SettingsIcon } from '../../components/Layout/icons';
-import { useCurrentUser } from '../../lib/useCurrentUser';
+import { useProfileTarget } from './useProfileTarget';
 import ProfileHeader from './ProfileHeader';
 import styles from './ProfilePage.module.css';
 
 export default function ProfilePage() {
-  const { user } = useCurrentUser();
+  const { user, basePath } = useProfileTarget();
+  if (!user) {
+    return <PageHeading title="Profile" />;
+  }
 
   const watchlistLabel = user.plexUsername ? 'Plex Watchlist' : 'Watchlist';
 
@@ -28,7 +31,7 @@ export default function ProfilePage() {
         <ProfileHeader
           user={user}
           actionLabel="Edit Settings"
-          actionTo="/profile/settings"
+          actionTo={`${basePath}/settings`}
           actionIcon={<SettingsIcon className={styles.sectionArrow} />}
         />
 

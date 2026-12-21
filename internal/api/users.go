@@ -31,6 +31,10 @@ func (s *Server) mountUsers(r chi.Router) {
 			r.Post("/", s.handleUsersCreate)
 			r.Put("/", s.handleUsersBulkUpdate)
 			r.Post("/import-from-plex", s.handleUsersImportFromPlex)
+			r.Get("/plex-friends", s.handleUsersPlexFriends)
+			r.Get("/jellyfin-users", s.handleUsersJellyfinUsers)
+			r.Post("/import-from-jellyfin", s.handleUsersImportFromJellyfin)
+			r.Post("/{userID}/password", s.handleUsersSetPassword)
 			r.Put("/{userID}", s.handleUsersUpdate)
 			r.Delete("/{userID}", s.handleUsersDelete)
 			r.Post("/{userID}/reset-password-link", s.handleUsersResetPasswordLink)
@@ -221,10 +225,15 @@ func (s *Server) handleUsersCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	defaultPerms := int64(0)
+	if us, err := s.settings.GetUserSettings(ctx); err == nil {
+		defaultPerms = us.DefaultPermissions
+	}
 	newUser := &user.User{
 		Email:        body.Email,
 		DisplayName:  body.DisplayName,
 		PasswordHash: &hash,
+		Permissions:  defaultPerms,
 	}
 	if err := s.users.Create(ctx, newUser); err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to create user.")
@@ -298,7 +307,16 @@ func (s *Server) handleUsersUpdate(w http.ResponseWriter, r *http.Request) {
 
 	var body struct {
 		DisplayName *string `json:"displayName"`
+		Email       *string `json:"email"`
 		Permissions *int64  `json:"permissions"`
+		// Quotas, when present, replaces all four per-user overrides; a null
+		// field clears that override so the global default applies.
+		Quotas *struct {
+			MovieQuotaLimit *int `json:"movieQuotaLimit"`
+			MovieQuotaDays  *int `json:"movieQuotaDays"`
+			TVQuotaLimit    *int `json:"tvQuotaLimit"`
+			TVQuotaDays     *int `json:"tvQuotaDays"`
+		} `json:"quotas"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "Invalid request body.")
@@ -310,9 +328,37 @@ func (s *Server) handleUsersUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.users.Update(ctx, userID, body.DisplayName, body.Permissions); err != nil {
+	var email *string
+	if body.Email != nil {
+		trimmed := strings.TrimSpace(*body.Email)
+		if trimmed == "" || !strings.Contains(trimmed, "@") {
+			writeError(w, http.StatusBadRequest, "Please provide a valid email address.")
+			return
+		}
+		if existing, err := s.users.GetByEmail(ctx, trimmed); err == nil && existing.ID != userID {
+			writeError(w, http.StatusConflict, "A user with this email address already exists.")
+			return
+		}
+		email = &trimmed
+	}
+	if body.Quotas != nil {
+		for _, q := range []*int{body.Quotas.MovieQuotaLimit, body.Quotas.MovieQuotaDays, body.Quotas.TVQuotaLimit, body.Quotas.TVQuotaDays} {
+			if q != nil && (*q < 0 || *q > 100000) {
+				writeError(w, http.StatusBadRequest, "Quota values must be between 0 and 100000.")
+				return
+			}
+		}
+	}
+
+	if err := s.users.UpdateProfile(ctx, userID, body.DisplayName, email, body.Permissions); err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to update user.")
 		return
+	}
+	if body.Quotas != nil {
+		if err := s.users.UpdateQuotas(ctx, userID, body.Quotas.MovieQuotaLimit, body.Quotas.MovieQuotaDays, body.Quotas.TVQuotaLimit, body.Quotas.TVQuotaDays); err != nil {
+			writeError(w, http.StatusInternalServerError, "Unable to update user.")
+			return
+		}
 	}
 	if body.Permissions != nil && *body.Permissions != target.Permissions {
 		// Force re-authentication after a permission change.
@@ -453,6 +499,10 @@ func (s *Server) handleUsersImportFromPlex(w http.ResponseWriter, r *http.Reques
 	}
 
 	ctx := r.Context()
+	defaultPerms := int64(0)
+	if us, err := s.settings.GetUserSettings(ctx); err == nil {
+		defaultPerms = us.DefaultPermissions
+	}
 	created := make([]map[string]any, 0)
 	refreshed := 0
 	for _, friend := range friends {
@@ -492,7 +542,7 @@ func (s *Server) handleUsersImportFromPlex(w http.ResponseWriter, r *http.Reques
 			PlexUsername: &username,
 			PlexToken:    nil,
 			Avatar:       &thumb,
-			Permissions:  0,
+			Permissions:  defaultPerms,
 		}
 		if strings.TrimSpace(newUser.DisplayName) == "" {
 			newUser.DisplayName = friend.Username
@@ -548,4 +598,43 @@ func (s *Server) handleUsersResetPasswordLink(w http.ResponseWriter, r *http.Req
 		"link":      "/resetpassword/" + token,
 		"expiresIn": 3600,
 	})
+}
+
+// handleUsersSetPassword lets a user manager set another user's password
+// directly (Seerr allows this for MANAGE_USERS), signing that user out of
+// every session.
+func (s *Server) handleUsersSetPassword(w http.ResponseWriter, r *http.Request) {
+	requester, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	target, err := s.users.GetByID(ctx, chi.URLParam(r, "userID"))
+	if err != nil {
+		writeError(w, http.StatusNotFound, "User not found.")
+		return
+	}
+	if !canModifyUser(target, requester) {
+		writeError(w, http.StatusForbidden, "You do not have permission to modify this user.")
+		return
+	}
+
+	var body struct {
+		NewPassword string `json:"newPassword"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.NewPassword) < 8 {
+		writeError(w, http.StatusBadRequest, "Password must be at least 8 characters long.")
+		return
+	}
+	hash, err := auth.HashPassword(body.NewPassword)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to update password.")
+		return
+	}
+	if err := s.users.UpdatePasswordHash(ctx, target.ID, hash); err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to update password.")
+		return
+	}
+	_ = s.sessions.RevokeUser(ctx, target.ID, keepIfSelf(r, requester.ID, target.ID))
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }

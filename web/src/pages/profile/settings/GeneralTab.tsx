@@ -18,7 +18,13 @@ import { accountTypeLabel } from '../../../lib/user';
 import styles from './FormControls.module.css';
 
 export default function GeneralTab() {
-  const { user, onUpdated } = useOutletContext<ProfileSettingsContext>();
+  const { user, onUpdated, isSelf, canManage } = useOutletContext<ProfileSettingsContext>();
+  // Per-user request quota overrides (blank = use the global default).
+  const numStr = (n: number | null | undefined) => (n == null ? '' : String(n));
+  const [movieLimit, setMovieLimit] = useState(numStr(user.movieQuotaLimit));
+  const [movieDays, setMovieDays] = useState(numStr(user.movieQuotaDays));
+  const [tvLimit, setTvLimit] = useState(numStr(user.tvQuotaLimit));
+  const [tvDays, setTvDays] = useState(numStr(user.tvQuotaDays));
   const [displayName, setDisplayName] = useState(user.displayName);
   const [email, setEmail] = useState(user.email);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -31,11 +37,21 @@ export default function GeneralTab() {
     setMessage(null);
     setIsSubmitting(true);
     try {
-      const response = await fetch('/api/v1/users/me', {
+      const toNum = (s: string) => (s.trim() === '' ? null : Number(s));
+      const payload: Record<string, unknown> = { displayName, email };
+      if (canManage) {
+        payload.quotas = {
+          movieQuotaLimit: toNum(movieLimit),
+          movieQuotaDays: toNum(movieDays),
+          tvQuotaLimit: toNum(tvLimit),
+          tvQuotaDays: toNum(tvDays),
+        };
+      }
+      const response = await fetch(isSelf && !canManage ? '/api/v1/users/me' : `/api/v1/users/${user.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ displayName, email }),
+        body: JSON.stringify(payload),
       });
       if (!response.ok) {
         const body = await response.json().catch(() => ({}));
@@ -90,6 +106,27 @@ export default function GeneralTab() {
             </div>
           </div>
         </SettingsRow>
+
+        {canManage && (
+          <>
+            <SettingsRow label="Movie Request Limit" description="Blank uses the global default. 0 means no limit.">
+              <div className={styles.fieldRow}>
+                <input type="number" min={0} className={styles.input} style={{ width: '6rem' }} value={movieLimit} onChange={(e) => setMovieLimit(e.target.value)} />
+                <span> request(s) per </span>
+                <input type="number" min={1} className={styles.input} style={{ width: '6rem' }} value={movieDays} onChange={(e) => setMovieDays(e.target.value)} />
+                <span> day(s)</span>
+              </div>
+            </SettingsRow>
+            <SettingsRow label="Series Request Limit" description="Blank uses the global default. 0 means no limit.">
+              <div className={styles.fieldRow}>
+                <input type="number" min={0} className={styles.input} style={{ width: '6rem' }} value={tvLimit} onChange={(e) => setTvLimit(e.target.value)} />
+                <span> request(s) per </span>
+                <input type="number" min={1} className={styles.input} style={{ width: '6rem' }} value={tvDays} onChange={(e) => setTvDays(e.target.value)} />
+                <span> day(s)</span>
+              </div>
+            </SettingsRow>
+          </>
+        )}
       </form>
     </SectionCard>
   );

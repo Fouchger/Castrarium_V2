@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { fetchAppInfo, type AppInfo } from '../lib/appInfo';
+import { DEFAULT_APP_INFO, fetchAppInfo, type AppInfo } from '../lib/appInfo';
 
-const DEFAULT: AppInfo = { appTitle: 'Castrarium' };
+const DEFAULT: AppInfo = DEFAULT_APP_INFO;
 
 export default function useAppInfo(): AppInfo {
   const [info, setInfo] = useState<AppInfo>(DEFAULT);

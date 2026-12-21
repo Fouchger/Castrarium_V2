@@ -90,10 +90,22 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		appTitle = g.AppTitle
 	}
 
-	writeJSON(w, http.StatusOK, map[string]string{
-		"service":  "castrarium",
-		"status":   "scaffold",
-		"appTitle": appTitle,
+	// Public sign-in policy so the Login page knows which forms to show.
+	localLogin := true
+	if us, err := s.settings.GetUserSettings(r.Context()); err == nil {
+		localLogin = us.LocalLogin
+	}
+	mediaServerType := ""
+	if ms, err := s.settings.GetMediaServers(r.Context()); err == nil {
+		mediaServerType = ms.Type
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"service":         "castrarium",
+		"status":          "scaffold",
+		"appTitle":        appTitle,
+		"localLogin":      localLogin,
+		"mediaServerType": mediaServerType,
 	})
 }
 

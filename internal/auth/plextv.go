@@ -63,6 +63,10 @@ type PlexFriend struct {
 	Username string `xml:"username,attr"`
 	Email    string `xml:"email,attr"`
 	Thumb    string `xml:"thumb,attr"`
+	// Servers lists the servers shared with this friend (by machine id).
+	Servers []struct {
+		MachineIdentifier string `xml:"machineIdentifier,attr"`
+	} `xml:"Server"`
 }
 
 type plexUsersResponse struct {
@@ -193,4 +197,18 @@ func GetDevices(authToken string) ([]PlexDevice, error) {
 		}
 	}
 	return devices, nil
+}
+
+// HasServerAccess reports whether this friend has been shared the Plex
+// server with the given machine identifier.
+func (f PlexFriend) HasServerAccess(machineID string) bool {
+	if machineID == "" {
+		return false
+	}
+	for _, s := range f.Servers {
+		if s.MachineIdentifier == machineID {
+			return true
+		}
+	}
+	return false
 }

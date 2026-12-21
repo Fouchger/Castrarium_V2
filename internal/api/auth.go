@@ -18,12 +18,9 @@
 package api
 
 import (
-	"crypto/subtle"
 	"encoding/json"
-	"errors"
 	"log/slog"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -31,7 +28,6 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Fouchger/Castrarium/internal/auth"
-	"github.com/Fouchger/Castrarium/internal/permission"
 	"github.com/Fouchger/Castrarium/internal/user"
 )
 
@@ -84,8 +80,13 @@ func publicUser(u *user.User) map[string]any {
 		"id":           u.ID,
 		"email":        u.Email,
 		"displayName":  u.DisplayName,
-		"avatar":       u.Avatar,
+		"avatar":       avatarURL(u),
 		"isAdmin":      u.IsAdmin,
+		"movieQuotaLimit":  u.MovieQuotaLimit,
+		"movieQuotaDays":   u.MovieQuotaDays,
+		"tvQuotaLimit":     u.TVQuotaLimit,
+		"tvQuotaDays":      u.TVQuotaDays,
+		"jellyfinUsername": u.JellyfinUsername,
 		"isOwner":      u.IsOwner,
 		"permissions":  u.Permissions,
 		"hasPassword":  u.PasswordHash != nil,
@@ -110,6 +111,10 @@ func (s *Server) handleAuthLocal(w http.ResponseWriter, r *http.Request) {
 	acctKey := auth.Key("login-acct", email)
 
 	if !s.throttle(w, r, ipKey, loginIPLimit, loginWindow) {
+		return
+	}
+	if us, err := s.settings.GetUserSettings(ctx); err == nil && !us.LocalLogin {
+		writeError(w, http.StatusForbidden, "Local sign-in is disabled.")
 		return
 	}
 	// Per-account lockout: counts failures only, so the real owner's
@@ -175,46 +180,12 @@ func (s *Server) handleAuthPlex(w http.ResponseWriter, r *http.Request) {
 			_ = s.users.UpdatePlexIdentity(ctx, u.ID, &plexID, &account.Username, &body.AuthToken, &account.Thumb)
 		}
 	default:
-		count, countErr := s.users.Count(ctx)
-		if countErr != nil {
-			writeError(w, http.StatusInternalServerError, "Unable to authenticate.")
+		created, status, msg := s.provisionPlexUser(ctx, r, account, plexID, body.AuthToken)
+		if created == nil {
+			writeError(w, status, msg)
 			return
 		}
-		if count != 0 {
-			// Not yet imported, and we can't check server library access
-			// without Settings > Media Servers - see the deviation note above.
-			writeError(w, http.StatusForbidden, "Access denied.")
-			return
-		}
-
-		// First-user bootstrap. If CASTRARIUM_SETUP_TOKEN is set, the caller
-		// must present it (X-Setup-Token), so a freshly exposed instance
-		// can't be claimed by whoever logs in first.
-		if want := os.Getenv("CASTRARIUM_SETUP_TOKEN"); want != "" &&
-			subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Setup-Token")), []byte(want)) != 1 {
-			writeError(w, http.StatusForbidden, "A valid setup token is required to create the first account.")
-			return
-		}
-
-		u = &user.User{
-			Email:        account.Email,
-			DisplayName:  account.Username,
-			PlexID:       &plexID,
-			PlexUsername: &account.Username,
-			PlexToken:    &body.AuthToken,
-			Avatar:       &account.Thumb,
-			IsAdmin:      true,
-			Permissions:  int64(permission.Admin),
-		}
-		// Atomic: only one concurrent bootstrap can win.
-		if err := s.users.CreateOwner(ctx, u); err != nil {
-			if errors.Is(err, user.ErrOwnerExists) {
-				writeError(w, http.StatusForbidden, "Access denied.")
-				return
-			}
-			writeError(w, http.StatusInternalServerError, "Unable to authenticate.")
-			return
-		}
+		u = created
 	}
 
 	if err := s.sessions.Create(ctx, w, r, u.ID); err != nil {
@@ -223,10 +194,6 @@ func (s *Server) handleAuthPlex(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, publicUser(u))
-}
-
-func (s *Server) handleAuthJellyfin(w http.ResponseWriter, _ *http.Request) {
-	writeError(w, http.StatusNotImplemented, "No media server is configured yet.")
 }
 
 func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {

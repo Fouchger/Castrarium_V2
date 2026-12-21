@@ -8,7 +8,7 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import PageHeading from '../../components/Layout/PageHeading';
 import { UserIcon } from '../../components/Layout/icons';
-import { useCurrentUser } from '../../lib/useCurrentUser';
+import { useProfileTarget } from './useProfileTarget';
 import type { CurrentUser } from '../../lib/user';
 import ProfileHeader from './ProfileHeader';
 import styles from './ProfileSettingsLayout.module.css';
@@ -16,18 +16,26 @@ import styles from './ProfileSettingsLayout.module.css';
 export interface ProfileSettingsContext {
   user: CurrentUser;
   onUpdated: (user: CurrentUser) => void;
+  // True when editing your own account; false when a manager edits someone else.
+  isSelf: boolean;
+  // Whether this viewer may change permissions, quotas and passwords.
+  canManage: boolean;
+  basePath: string;
 }
 
-const tabs = [
-  { to: '/profile/settings', label: 'General', end: true },
-  { to: '/profile/settings/password', label: 'Password', end: false },
-  { to: '/profile/settings/linked-accounts', label: 'Linked Accounts', end: false },
-  { to: '/profile/settings/notifications', label: 'Notifications', end: false },
-  { to: '/profile/settings/permissions', label: 'Permissions', end: false },
+const tabSuffixes = [
+  { path: '', label: 'General', end: true },
+  { path: '/password', label: 'Password', end: false },
+  { path: '/linked-accounts', label: 'Linked Accounts', end: false },
+  { path: '/notifications', label: 'Notifications', end: false },
+  { path: '/permissions', label: 'Permissions', end: false },
 ];
 
 export default function ProfileSettingsLayout() {
-  const { user, setUser } = useCurrentUser();
+  const { user, setUser, isSelf, canManage, basePath } = useProfileTarget();
+  if (!user) {
+    return <PageHeading title="Profile" />;
+  }
 
   return (
     <div>
@@ -37,15 +45,15 @@ export default function ProfileSettingsLayout() {
         <ProfileHeader
           user={user}
           actionLabel="View Profile"
-          actionTo="/profile"
+          actionTo={basePath}
           actionIcon={<UserIcon width={16} height={16} />}
         />
 
         <nav className={styles.tabs}>
-          {tabs.map((tab) => (
+          {tabSuffixes.map((tab) => (
             <NavLink
-              key={tab.to}
-              to={tab.to}
+              key={tab.path}
+              to={`${basePath}/settings${tab.path}`}
               end={tab.end}
               className={({ isActive }) => `${styles.tab} ${isActive ? styles.tabActive : ''}`}
             >
@@ -54,7 +62,7 @@ export default function ProfileSettingsLayout() {
           ))}
         </nav>
 
-        <Outlet context={{ user, onUpdated: setUser } satisfies ProfileSettingsContext} />
+        <Outlet context={{ user, onUpdated: setUser, isSelf, canManage, basePath } satisfies ProfileSettingsContext} />
       </div>
     </div>
   );

@@ -32,6 +32,16 @@ type User struct {
 	Permissions  int64
 	IsOwner      bool
 	CreatedAt    time.Time
+
+	// Per-user request quota overrides; nil means "use the global default"
+	// from Settings > Users. Enforced once Requests exist (Phase 3).
+	MovieQuotaLimit *int
+	MovieQuotaDays  *int
+	TVQuotaLimit    *int
+	TVQuotaDays     *int
+
+	JellyfinUserID   *string
+	JellyfinUsername *string
 }
 
 type Repository struct {
@@ -42,11 +52,12 @@ func NewRepository(db *pgxpool.Pool) *Repository {
 	return &Repository{db: db}
 }
 
-const selectColumns = `id, email, display_name, password_hash, plex_id, plex_username, plex_token, avatar, is_admin, permissions, is_owner, created_at`
+const selectColumns = `id, email, display_name, password_hash, plex_id, plex_username, plex_token, avatar, is_admin, permissions, is_owner, created_at, movie_quota_limit, movie_quota_days, tv_quota_limit, tv_quota_days, jellyfin_user_id, jellyfin_username`
 
 func scanUser(row pgx.Row) (*User, error) {
 	var u User
-	if err := row.Scan(&u.ID, &u.Email, &u.DisplayName, &u.PasswordHash, &u.PlexID, &u.PlexUsername, &u.PlexToken, &u.Avatar, &u.IsAdmin, &u.Permissions, &u.IsOwner, &u.CreatedAt); err != nil {
+	if err := row.Scan(&u.ID, &u.Email, &u.DisplayName, &u.PasswordHash, &u.PlexID, &u.PlexUsername, &u.PlexToken, &u.Avatar, &u.IsAdmin, &u.Permissions, &u.IsOwner, &u.CreatedAt,
+		&u.MovieQuotaLimit, &u.MovieQuotaDays, &u.TVQuotaLimit, &u.TVQuotaDays, &u.JellyfinUserID, &u.JellyfinUsername); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -90,9 +101,9 @@ func (r *Repository) Count(ctx context.Context) (int, error) {
 func (r *Repository) Create(ctx context.Context, u *User) error {
 	u.ID = uuid.NewString()
 	_, err := r.db.Exec(ctx, `
-		INSERT INTO users (id, email, display_name, password_hash, plex_id, plex_username, plex_token, avatar, is_admin, permissions, is_owner)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-		u.ID, u.Email, u.DisplayName, u.PasswordHash, u.PlexID, u.PlexUsername, u.PlexToken, u.Avatar, u.IsAdmin, u.Permissions, u.IsOwner)
+		INSERT INTO users (id, email, display_name, password_hash, plex_id, plex_username, plex_token, avatar, is_admin, permissions, is_owner, jellyfin_user_id, jellyfin_username)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+		u.ID, u.Email, u.DisplayName, u.PasswordHash, u.PlexID, u.PlexUsername, u.PlexToken, u.Avatar, u.IsAdmin, u.Permissions, u.IsOwner, u.JellyfinUserID, u.JellyfinUsername)
 	return err
 }
 
@@ -220,10 +231,10 @@ func (r *Repository) CreateOwner(ctx context.Context, u *User) error {
 	u.ID = uuid.NewString()
 	u.IsOwner = true
 	tag, err := r.db.Exec(ctx, `
-		INSERT INTO users (id, email, display_name, password_hash, plex_id, plex_username, plex_token, avatar, is_admin, permissions, is_owner)
-		SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
+		INSERT INTO users (id, email, display_name, password_hash, plex_id, plex_username, plex_token, avatar, is_admin, permissions, is_owner, jellyfin_user_id, jellyfin_username)
+		SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
 		WHERE NOT EXISTS (SELECT 1 FROM users)`,
-		u.ID, u.Email, u.DisplayName, u.PasswordHash, u.PlexID, u.PlexUsername, u.PlexToken, u.Avatar, u.IsAdmin, u.Permissions, u.IsOwner)
+		u.ID, u.Email, u.DisplayName, u.PasswordHash, u.PlexID, u.PlexUsername, u.PlexToken, u.Avatar, u.IsAdmin, u.Permissions, u.IsOwner, u.JellyfinUserID, u.JellyfinUsername)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -235,4 +246,25 @@ func (r *Repository) CreateOwner(ctx context.Context, u *User) error {
 		return ErrOwnerExists
 	}
 	return nil
+}
+
+// GetByJellyfinID returns the user linked to a Jellyfin/Emby user id.
+func (r *Repository) GetByJellyfinID(ctx context.Context, jellyfinID string) (*User, error) {
+	row := r.db.QueryRow(ctx, `SELECT `+selectColumns+` FROM users WHERE jellyfin_user_id = $1`, jellyfinID)
+	return scanUser(row)
+}
+
+// UpdateQuotas sets a user's per-user request quota overrides. A nil value
+// clears that override so the global default applies again.
+func (r *Repository) UpdateQuotas(ctx context.Context, id string, movieLimit, movieDays, tvLimit, tvDays *int) error {
+	_, err := r.db.Exec(ctx, `
+		UPDATE users SET movie_quota_limit = $2, movie_quota_days = $3, tv_quota_limit = $4, tv_quota_days = $5
+		WHERE id = $1`, id, movieLimit, movieDays, tvLimit, tvDays)
+	return err
+}
+
+// UpdateJellyfinIdentity links or refreshes a user's Jellyfin/Emby identity.
+func (r *Repository) UpdateJellyfinIdentity(ctx context.Context, id string, jellyfinID, jellyfinUsername *string) error {
+	_, err := r.db.Exec(ctx, `UPDATE users SET jellyfin_user_id = $2, jellyfin_username = $3 WHERE id = $1`, id, jellyfinID, jellyfinUsername)
+	return err
 }

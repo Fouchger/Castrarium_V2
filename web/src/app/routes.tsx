@@ -19,6 +19,7 @@ import ResetPasswordPage from '../pages/resetpassword/ResetPasswordPage';
 import SettingsLayout from '../pages/settings/SettingsLayout';
 import GeneralSettings from '../pages/settings/GeneralSettings';
 import UsersSettings from '../pages/settings/UsersSettings';
+import UsersPage from '../pages/users/UsersPage';
 import NotificationsSettings from '../pages/settings/NotificationsSettings';
 import WebPushTab from '../pages/settings/notifications/WebPushTab';
 import DiscordTab from '../pages/settings/notifications/DiscordTab';
@@ -51,6 +52,19 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <DashboardPage /> },
       { path: 'profile', element: <ProfilePage /> },
+      { path: 'users', element: <UsersPage /> },
+      { path: 'users/:userId', element: <ProfilePage /> },
+      {
+        path: 'users/:userId/settings',
+        element: <ProfileSettingsLayout />,
+        children: [
+          { index: true, element: <GeneralTab /> },
+          { path: 'password', element: <PasswordTab /> },
+          { path: 'linked-accounts', element: <LinkedAccountsTab /> },
+          { path: 'notifications', element: <NotificationsTab /> },
+          { path: 'permissions', element: <PermissionsTab /> },
+        ],
+      },
       {
         path: 'profile/settings',
         element: <ProfileSettingsLayout />,

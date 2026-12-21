@@ -24,14 +24,26 @@ export default function LinkedAccountsTab() {
         These external accounts are linked to your Castrarium account.
       </p>
 
-      {user.plexUsername ? (
-        <div className={styles.linkedAccountCard}>
-          <img src={plexLogo} alt="" className={styles.linkedAccountIcon} />
-          <div className={styles.linkedAccountText}>
-            <span className={styles.linkedAccountName}>Plex</span>
-            <span className={styles.linkedAccountValue}>{user.plexUsername}</span>
-          </div>
-        </div>
+      {user.plexUsername || user.jellyfinUsername ? (
+        <>
+          {user.plexUsername && (
+            <div className={styles.linkedAccountCard}>
+              <img src={plexLogo} alt="" className={styles.linkedAccountIcon} />
+              <div className={styles.linkedAccountText}>
+                <span className={styles.linkedAccountName}>Plex</span>
+                <span className={styles.linkedAccountValue}>{user.plexUsername}</span>
+              </div>
+            </div>
+          )}
+          {user.jellyfinUsername && (
+            <div className={styles.linkedAccountCard}>
+              <div className={styles.linkedAccountText}>
+                <span className={styles.linkedAccountName}>Jellyfin / Emby</span>
+                <span className={styles.linkedAccountValue}>{user.jellyfinUsername}</span>
+              </div>
+            </div>
+          )}
+        </>
       ) : (
         <div className={styles.emptyRow}>No linked accounts</div>
       )}
