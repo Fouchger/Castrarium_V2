@@ -40,13 +40,13 @@ export default function AgentActions({
       <button type="button" className={inputStyles.save} onClick={onSave} disabled={saveStatus === 'saving'}>
         {saveStatus === 'saving' ? 'Saving…' : 'Save Changes'}
       </button>
-      {saveStatus === 'saved' && <span className={`${inputStyles.status} ${inputStyles.statusSaved}`}>Saved</span>}
+      {saveStatus === 'saved' && <span className={`${inputStyles.status} ${inputStyles.statusSaved}`}>Notification settings saved successfully!</span>}
       {saveStatus === 'error' && (
-        <span className={`${inputStyles.status} ${inputStyles.statusError}`}>{saveError ?? "Couldn't save"}</span>
+        <span className={`${inputStyles.status} ${inputStyles.statusError}`}>{saveError ?? 'Notification settings failed to save.'}</span>
       )}
-      {testStatus === 'success' && <span className={`${inputStyles.status} ${inputStyles.statusSaved}`}>Test sent</span>}
+      {testStatus === 'success' && <span className={`${inputStyles.status} ${inputStyles.statusSaved}`}>Test notification sent!</span>}
       {testStatus === 'error' && (
-        <span className={`${inputStyles.status} ${inputStyles.statusError}`}>{testError ?? 'Test failed'}</span>
+        <span className={`${inputStyles.status} ${inputStyles.statusError}`}>{testError ?? 'Test notification failed to send.'}</span>
       )}
       {testDisabled && testDisabledNote && <span className={inputStyles.status}>{testDisabledNote}</span>}
     </div>
