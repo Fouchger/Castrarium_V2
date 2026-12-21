@@ -6,12 +6,15 @@
 // (TopBar, Login page, document.title - see web/src/hooks/useAppInfo.ts)
 // in place of the previously-hardcoded "Castrarium" text.
 import { useEffect, useState } from 'react';
+import useUnsavedChanges from '../../hooks/useUnsavedChanges';
 import inputStyles from './TmdbApiKeySetting.module.css';
 import styles from './ApplicationSettings.module.css';
 
 export default function ApplicationSettings() {
   const [title, setTitle] = useState('');
   const [url, setUrl] = useState('');
+  const [saved, setSaved] = useState({ title: '', url: '' });
+  useUnsavedChanges(title !== saved.title || url !== saved.url);
   const [status, setStatus] = useState<'idle' | 'loading' | 'saving' | 'saved' | 'error'>('loading');
 
   useEffect(() => {
@@ -20,6 +23,7 @@ export default function ApplicationSettings() {
       .then((data) => {
         setTitle(data.appTitle ?? '');
         setUrl(data.appUrl ?? '');
+        setSaved({ title: data.appTitle ?? '', url: data.appUrl ?? '' });
         setStatus('idle');
       })
       .catch(() => setStatus('error'));
@@ -37,6 +41,7 @@ export default function ApplicationSettings() {
       if (res.ok) {
         const data = await res.json();
         setTitle(data.appTitle ?? '');
+        setSaved({ title: data.appTitle ?? '', url });
         setStatus('saved');
       } else {
         setStatus('error');

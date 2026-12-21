@@ -4,12 +4,14 @@
 // status handling (the same pattern already used throughout
 // MediaServersSettings.tsx) isn't duplicated 10 times.
 import { useCallback, useEffect, useState } from 'react';
+import useUnsavedChanges from '../../../hooks/useUnsavedChanges';
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 export type TestStatus = 'idle' | 'testing' | 'success' | 'error';
 
 export function useNotificationAgent<T extends Record<string, unknown>>(agentId: string, defaults: T) {
   const [config, setConfig] = useState<T>(defaults);
+  const [savedJson, setSavedJson] = useState(() => JSON.stringify(defaults));
   const [loading, setLoading] = useState(true);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -22,7 +24,9 @@ export function useNotificationAgent<T extends Record<string, unknown>>(agentId:
     fetch(`/api/v1/settings/notifications/${agentId}`, { credentials: 'include' })
       .then((res) => (res.ok ? res.json() : {}))
       .then((data: Partial<T>) => {
-        if (!cancelled) setConfig({ ...defaults, ...data });
+        if (cancelled) return;
+        setConfig({ ...defaults, ...data });
+        setSavedJson(JSON.stringify({ ...defaults, ...data }));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -54,6 +58,7 @@ export function useNotificationAgent<T extends Record<string, unknown>>(agentId:
         return;
       }
       setConfig({ ...defaults, ...body });
+      setSavedJson(JSON.stringify({ ...defaults, ...body }));
       setSaveStatus('saved');
     } catch {
       setSaveError('Unable to save.');
@@ -102,6 +107,8 @@ export function useNotificationAgent<T extends Record<string, unknown>>(agentId:
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agentId, config, refetch]);
+
+  useUnsavedChanges(!loading && JSON.stringify(config) !== savedJson);
 
   return { config, setField, loading, save, saveStatus, saveError, test, testStatus, testError };
 }

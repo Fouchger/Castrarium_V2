@@ -16,3 +16,24 @@
     margin-left: var(--shell-sidebar-width);
   }
 }
+
+.connectionLost {
+  padding: 0.6rem 1rem;
+  text-align: center;
+  color: #fff;
+  background: #b42318;
+}
+
+.backdrop {
+  position: fixed;
+  inset: var(--shell-topbar-height) 0 0 0;
+  z-index: 25;
+  border: none;
+  background: rgba(0, 0, 0, 0.5);
+}
+
+@media (min-width: 1024px) {
+  .backdrop {
+    display: none;
+  }
+}

@@ -10,7 +10,9 @@
 // under AppShell renders until the current-user fetch resolves, and an
 // unauthenticated result redirects to /login instead of letting any child
 // page render its own (previously inconsistent) degraded state.
-import { Navigate, Outlet } from 'react-router-dom';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { useState } from 'react';
+import useHealth from '../../hooks/useHealth';
 import Sidebar from './Sidebar';
 import TopBar from './TopBar';
 import styles from './AppShell.module.css';
@@ -19,6 +21,11 @@ import { useCurrentUserState } from '../../lib/useCurrentUser';
 
 function AppShellGuard() {
   const { user } = useCurrentUserState();
+  const health = useHealth();
+  const { pathname } = useLocation();
+  // The page the drawer was opened on; navigating closes it.
+  const [menuOpenOn, setMenuOpenOn] = useState<string | null>(null);
+  const menuOpen = menuOpenOn === pathname;
 
   if (user === undefined) {
     // Still checking - render nothing rather than flashing the shell (or a
@@ -32,9 +39,17 @@ function AppShellGuard() {
 
   return (
     <div className={styles.shell}>
-      <Sidebar />
-      <TopBar />
+      <Sidebar open={menuOpen} healthIssues={health.issues} />
+      {menuOpen && (
+        <button type="button" className={styles.backdrop} aria-label="Close menu" onClick={() => setMenuOpenOn(null)} />
+      )}
+      <TopBar menuOpen={menuOpen} onToggleMenu={() => setMenuOpenOn(menuOpen ? null : pathname)} />
       <main className={styles.main}>
+        {!health.connected && (
+          <div role="alert" className={styles.connectionLost}>
+            Connection to the server was lost. Retrying…
+          </div>
+        )}
         <Outlet />
       </main>
     </div>

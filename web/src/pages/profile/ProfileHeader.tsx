@@ -7,6 +7,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { CurrentUser } from '../../lib/user';
+import { formatDate } from '../../lib/dateFormat';
 import styles from './ProfileHeader.module.css';
 
 function initials(name: string, email: string): string {
@@ -29,11 +30,7 @@ interface ProfileHeaderProps {
 }
 
 export default function ProfileHeader({ user, actionLabel, actionTo, actionIcon }: ProfileHeaderProps) {
-  const joined = new Date(user.createdAt).toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  });
+  const joined = formatDate(user.createdAt);
 
   return (
     <div className={styles.header}>
