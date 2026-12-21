@@ -35,6 +35,8 @@ func (s *Server) mountSettings(r chi.Router) {
 			r.Use(s.requirePermission(int64(permission.ManageSettings)))
 			r.Get("/general", s.handleSettingsGeneralGet)
 			r.Put("/general", s.handleSettingsGeneralPut)
+			r.Get("/users", s.handleSettingsUsersGet)
+			r.Put("/users", s.handleSettingsUsersPut)
 			r.Post("/general/regenerate-api-key", s.handleSettingsRegenerateAPIKey)
 			r.Get("/media-servers", s.handleMediaServersGet)
 			r.Put("/media-servers", s.handleMediaServersPut)

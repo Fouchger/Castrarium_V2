@@ -395,3 +395,42 @@ func (r *Repository) VerifyAPIKey(ctx context.Context, key string) bool {
 	}
 	return current != "" && subtle.ConstantTimeCompare([]byte(current), []byte(key)) == 1
 }
+
+// UserSettings is Settings > Users (#270, #273), ported from the user-
+// related fields of Seerr's MainSettings (localLogin, newPlexLogin,
+// newJellyfinLogin, defaultPermissions, movieQuotaLimit/Days,
+// tvQuotaLimit/Days): the sign-in policy, the permissions every newly
+// created user starts with, and the global default request quotas.
+type UserSettings struct {
+	LocalLogin         bool
+	NewPlexLogin       bool
+	NewJellyfinLogin   bool
+	DefaultPermissions int64
+	MovieQuotaLimit    int
+	MovieQuotaDays     int
+	TVQuotaLimit       int
+	TVQuotaDays        int
+}
+
+func (r *Repository) GetUserSettings(ctx context.Context) (*UserSettings, error) {
+	var u UserSettings
+	err := r.db.QueryRow(ctx, `
+		SELECT local_login, new_plex_login, new_jellyfin_login, default_permissions,
+		       movie_quota_limit, movie_quota_days, tv_quota_limit, tv_quota_days
+		FROM app_settings WHERE id = TRUE`).
+		Scan(&u.LocalLogin, &u.NewPlexLogin, &u.NewJellyfinLogin, &u.DefaultPermissions,
+			&u.MovieQuotaLimit, &u.MovieQuotaDays, &u.TVQuotaLimit, &u.TVQuotaDays)
+	return &u, err
+}
+
+// UpdateUserSettings replaces the whole Settings > Users row.
+func (r *Repository) UpdateUserSettings(ctx context.Context, u UserSettings) error {
+	_, err := r.db.Exec(ctx, `
+		UPDATE app_settings SET local_login = $1, new_plex_login = $2, new_jellyfin_login = $3,
+			default_permissions = $4, movie_quota_limit = $5, movie_quota_days = $6,
+			tv_quota_limit = $7, tv_quota_days = $8
+		WHERE id = TRUE`,
+		u.LocalLogin, u.NewPlexLogin, u.NewJellyfinLogin, u.DefaultPermissions,
+		u.MovieQuotaLimit, u.MovieQuotaDays, u.TVQuotaLimit, u.TVQuotaDays)
+	return err
+}

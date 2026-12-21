@@ -13,7 +13,10 @@ import type { ProfileSettingsContext } from '../ProfileSettingsLayout';
 import styles from './FormControls.module.css';
 
 export default function PasswordTab() {
-  const { user, onUpdated } = useOutletContext<ProfileSettingsContext>();
+  const { user, onUpdated, isSelf, canManage } = useOutletContext<ProfileSettingsContext>();
+  // A manager setting someone else's password skips the current-password check.
+  const adminSet = !isSelf && canManage;
+  const [resetLink, setResetLink] = useState<string | null>(null);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -36,7 +39,7 @@ export default function PasswordTab() {
 
     setIsSubmitting(true);
     try {
-      const response = await fetch('/api/v1/users/me/password', {
+      const response = await fetch(adminSet ? `/api/v1/users/${user.id}/password` : '/api/v1/users/me/password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -59,6 +62,30 @@ export default function PasswordTab() {
     }
   };
 
+  const generateResetLink = async () => {
+    setMessage(null);
+    const response = await fetch(`/api/v1/users/${user.id}/reset-password-link`, {
+      method: 'POST',
+      credentials: 'include',
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      setMessage({ type: 'error', text: body.error ?? 'Unable to create a reset link.' });
+      return;
+    }
+    setResetLink(window.location.origin + body.link);
+  };
+
+  const signOutEverywhere = async () => {
+    setMessage(null);
+    const response = await fetch('/api/v1/auth/logout-all', { method: 'POST', credentials: 'include' });
+    if (response.ok) {
+      window.location.assign('/login');
+    } else {
+      setMessage({ type: 'error', text: 'Unable to sign out of all devices.' });
+    }
+  };
+
   const type = showPasswords ? 'text' : 'password';
 
   return (
@@ -76,7 +103,7 @@ export default function PasswordTab() {
           </div>
         )}
 
-        {user.hasPassword && (
+        {user.hasPassword && !adminSet && (
           <SettingsRow label="Current Password">
             <div className={styles.passwordWrap}>
               <input
@@ -134,6 +161,25 @@ export default function PasswordTab() {
           </div>
         </SettingsRow>
       </form>
+
+      {adminSet && (
+        <SettingsRow label="Reset Link" description="Create a one-time link (valid for 1 hour) to send to the user.">
+          <div className={styles.fieldRow}>
+            <button type="button" className={styles.saveButton} onClick={generateResetLink}>
+              Generate Link
+            </button>
+            {resetLink && <input readOnly className={styles.input} value={resetLink} onFocus={(e) => e.currentTarget.select()} />}
+          </div>
+        </SettingsRow>
+      )}
+
+      {isSelf && (
+        <SettingsRow label="Sign Out Everywhere" description="End every active session for your account, including this one.">
+          <button type="button" className={styles.saveButton} onClick={signOutEverywhere}>
+            Sign Out of All Devices
+          </button>
+        </SettingsRow>
+      )}
     </SectionCard>
   );
 }

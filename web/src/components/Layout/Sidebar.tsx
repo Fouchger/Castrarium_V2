@@ -8,11 +8,14 @@
 // left-hand column). Adapted for Castrarium's unified shell (wiki:
 // UI-UX-and-Functionality-Rules rule 2).
 import { NavLink, useLocation } from 'react-router-dom';
+import { useCurrentUserState } from '../../lib/useCurrentUser';
+import { hasPermission, Permission } from '../../lib/permissions';
 import {
   ActivityIcon,
   HomeIcon,
   SettingsIcon,
   SystemIcon,
+  UserIcon,
 } from './icons';
 import styles from './Sidebar.module.css';
 
@@ -132,11 +135,19 @@ function SidebarLinkItem({ to, label, icon: LinkIcon, disabled, children }: Side
 }
 
 export default function Sidebar() {
+  const { user } = useCurrentUserState();
+  // Seerr shows the Users entry only to user managers.
+  const canManageUsers = !!user && hasPermission(user.permissions, Permission.MANAGE_USERS);
+  const visibleGroups = groups.map((group, i) =>
+    i === 0 && canManageUsers
+      ? { ...group, links: [...group.links, { to: '/users', label: 'Users', icon: UserIcon }] }
+      : group
+  );
   return (
     <aside className={styles.sidebar}>
       <nav className={styles.nav}>
         <div className={styles.scrollArea}>
-          {groups.map((group) => (
+          {visibleGroups.map((group) => (
             <div className={styles.group} key={group.title ?? 'top'}>
               {group.title && <h2 className={styles.groupTitle}>{group.title}</h2>}
               {group.links.map((link) => (
