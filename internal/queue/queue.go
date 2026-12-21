@@ -14,23 +14,23 @@ const (
 )
 
 // RedisConfig builds the asynq Redis connection options from a host:port
-// address (matching REDIS_ADDR).
-func RedisConfig(addr string) asynq.RedisClientOpt {
-	return asynq.RedisClientOpt{Addr: addr}
+// address (matching REDIS_ADDR) and the Redis password (REDIS_PASSWORD).
+func RedisConfig(addr, password string) asynq.RedisClientOpt {
+	return asynq.RedisClientOpt{Addr: addr, Password: password}
 }
 
 // NewClient returns an asynq client for enqueueing jobs. Callers close it
 // on shutdown.
-func NewClient(addr string) *asynq.Client {
-	return asynq.NewClient(RedisConfig(addr))
+func NewClient(addr, password string) *asynq.Client {
+	return asynq.NewClient(RedisConfig(addr, password))
 }
 
 // NewServer returns an asynq server configured to run with the given
 // worker concurrency. Multiple processes can run a server against the same
 // Redis instance to scale workers horizontally.
-func NewServer(addr string, concurrency int) *asynq.Server {
+func NewServer(addr, password string, concurrency int) *asynq.Server {
 	return asynq.NewServer(
-		RedisConfig(addr),
+		RedisConfig(addr, password),
 		asynq.Config{Concurrency: concurrency},
 	)
 }

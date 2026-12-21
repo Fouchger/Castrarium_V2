@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM golang:1-alpine AS build
+FROM golang:1.27-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -8,8 +8,12 @@ COPY cmd ./cmd
 COPY internal ./internal
 RUN CGO_ENABLED=0 go build -o /out/castrarium ./cmd/castrarium
 
-FROM alpine:latest
-RUN apk add --no-cache ca-certificates
+FROM alpine:3.22
+RUN apk add --no-cache ca-certificates \
+    && addgroup -S -g 10001 castrarium \
+    && adduser -S -u 10001 -G castrarium castrarium
 COPY --from=build /out/castrarium /usr/local/bin/castrarium
-EXPOSE 8080
+USER castrarium
+# Fixed internal API port, same as every compose stack (HTTP_ADDR=:6970).
+EXPOSE 6970
 ENTRYPOINT ["castrarium"]
