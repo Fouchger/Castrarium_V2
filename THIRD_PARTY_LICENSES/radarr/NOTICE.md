@@ -13,6 +13,11 @@
 
 Direct GPL-3.0 -> GPL-3.0, no compatibility concerns.
 
+## Upstream reference
+
+None yet - nothing has been ported. On the first port, record the upstream commit and release
+here (see the ledger README).
+
 ## What's been ported
 
 Nothing yet. When code is ported or closely translated from this project:

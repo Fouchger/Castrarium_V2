@@ -15,6 +15,11 @@ source project here that isn't natively GPL-3.0, and the "or later" clause is ex
 that upgrade legitimate. Don't assume this for a different GPL-2.0 project without checking the
 same clause is present in its license text.
 
+## Upstream reference
+
+None yet - nothing has been ported. On the first port, record the upstream commit and release
+here (see the ledger README).
+
 ## What's been ported
 
 Nothing yet. When code is ported or closely translated from this project:
