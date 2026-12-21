@@ -23,7 +23,7 @@ export default function ResetPasswordPage() {
         {guid ? <CompleteReset token={guid} /> : <RequestResetLink />}
 
         <span className={styles.backLink}>
-          <Link to="/login">Back to sign in</Link>
+          <Link to="/login">Return to Sign-In Page</Link>
         </span>
       </div>
     </div>

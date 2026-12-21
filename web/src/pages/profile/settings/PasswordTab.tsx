@@ -29,11 +29,11 @@ export default function PasswordTab() {
     setMessage(null);
 
     if (newPassword.length < 8) {
-      setMessage({ type: 'error', text: 'Password must be at least 8 characters long.' });
+      setMessage({ type: 'error', text: 'Password is too short; should be a minimum of 8 characters' });
       return;
     }
     if (newPassword !== confirmPassword) {
-      setMessage({ type: 'error', text: 'Passwords do not match.' });
+      setMessage({ type: 'error', text: 'Passwords must match' });
       return;
     }
 
@@ -47,16 +47,16 @@ export default function PasswordTab() {
       });
       if (!response.ok) {
         const body = await response.json().catch(() => ({}));
-        setMessage({ type: 'error', text: body.error ?? 'Something went wrong while changing your password.' });
+        setMessage({ type: 'error', text: body.error ?? 'Something went wrong while saving the password.' });
         return;
       }
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      setMessage({ type: 'success', text: 'Password changed successfully!' });
+      setMessage({ type: 'success', text: 'Password saved successfully!' });
       onUpdated({ ...user, hasPassword: true });
     } catch {
-      setMessage({ type: 'error', text: 'Something went wrong while changing your password.' });
+      setMessage({ type: 'error', text: 'Something went wrong while saving the password.' });
     } finally {
       setIsSubmitting(false);
     }

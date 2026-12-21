@@ -27,7 +27,7 @@ export default function RequestResetLink() {
   };
 
   if (done) {
-    return <p className={styles.success}>If that email is registered, check it for a reset link.</p>;
+    return <p className={styles.success}>A password reset link will be sent to the provided email address if it is associated with a valid user.</p>;
   }
 
   return (
@@ -44,7 +44,7 @@ export default function RequestResetLink() {
         />
       </div>
       <button type="submit" className={styles.submit} disabled={isSubmitting}>
-        {isSubmitting ? 'Sending…' : 'Email Reset Link'}
+        {isSubmitting ? 'Sending…' : 'Email Recovery Link'}
       </button>
     </form>
   );

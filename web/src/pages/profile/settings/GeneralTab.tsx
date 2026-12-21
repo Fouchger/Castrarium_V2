@@ -55,14 +55,14 @@ export default function GeneralTab() {
       });
       if (!response.ok) {
         const body = await response.json().catch(() => ({}));
-        setMessage({ type: 'error', text: body.error ?? 'Something went wrong while saving your profile.' });
+        setMessage({ type: 'error', text: body.error ?? 'Something went wrong while saving settings.' });
         return;
       }
       const updated = await response.json();
       onUpdated(updated);
-      setMessage({ type: 'success', text: 'Profile saved successfully!' });
+      setMessage({ type: 'success', text: 'Settings saved successfully!' });
     } catch {
-      setMessage({ type: 'error', text: 'Something went wrong while saving your profile.' });
+      setMessage({ type: 'error', text: 'Something went wrong while saving settings.' });
     } finally {
       setIsSubmitting(false);
     }

@@ -45,7 +45,7 @@ export default function LinkedAccountsTab() {
           )}
         </>
       ) : (
-        <div className={styles.emptyRow}>No linked accounts</div>
+        <div className={styles.emptyRow}>You do not have any external accounts linked to your account.</div>
       )}
     </div>
   );
