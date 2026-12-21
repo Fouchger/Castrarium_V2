@@ -86,6 +86,11 @@ scalable `deploy.replicas` pool, since a fixed container name and `--scale` don'
 
 ### Dev test stack
 
+> **On Windows:** run these scripts from Git Bash, or from WSL with the clone inside the WSL
+> filesystem (`~/Castrarium-test`). From WSL on a `/mnt/c` or `/mnt/d` folder, Postgres cannot
+> set permissions on its data folder and will not start. The generated passwords are stored in
+> the clone's `.env`.
+
 For a persistent, always-up instance tracking unreleased `dev` work (rather than hot-reloading
 whatever you're actively editing), use `docker-compose.dev.yml` — same production-style build as
 the stack above, on its own ports (`:6959` web / `:6960` api) and its own `-dev` container names,
