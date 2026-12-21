@@ -1,5 +1,0 @@
-version: "2"
-# Default linters (errcheck, govet, ineffassign, staticcheck, unused) - the
-# codebase passes them clean, so keep it that way.
-run:
-  timeout: 5m
