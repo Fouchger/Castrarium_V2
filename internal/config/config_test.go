@@ -9,7 +9,7 @@ import (
 func clearEnv(t *testing.T) {
 	t.Helper()
 	for _, k := range []string{"CASTRARIUM_ENV", "HTTP_ADDR", "DATABASE_URL", "DATABASE_URL_FILE",
-		"REDIS_ADDR", "REDIS_PASSWORD", "REDIS_PASSWORD_FILE", "TMDB_API_KEY", "TMDB_API_KEY_FILE", "WORKER_CONCURRENCY"} {
+		"REDIS_ADDR", "REDIS_PASSWORD", "REDIS_PASSWORD_FILE", "TMDB_API_KEY", "TMDB_API_KEY_FILE", "WORKER_CONCURRENCY", "TRUSTED_PROXIES"} {
 		t.Setenv(k, "")
 	}
 }
@@ -70,5 +70,21 @@ func TestSecretFromFile(t *testing.T) {
 	t.Setenv("REDIS_PASSWORD", "also-set")
 	if _, err := Load(); err == nil {
 		t.Fatal("expected error when both value and _FILE are set")
+	}
+}
+
+func TestTrustedProxies(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("TRUSTED_PROXIES", "10.0.0.0/8, 192.0.2.5")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.TrustedProxies) != 2 {
+		t.Fatalf("got %d nets", len(cfg.TrustedProxies))
+	}
+	t.Setenv("TRUSTED_PROXIES", "nonsense")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected error for invalid TRUSTED_PROXIES")
 	}
 }

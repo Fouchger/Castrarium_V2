@@ -45,14 +45,24 @@ func main() {
 	}
 	defer pool.Close()
 
-	if err := db.Migrate(ctx, pool); err != nil {
-		slog.Error("migrating database", "error", err)
-		os.Exit(1)
-	}
-
-	if err := settings.NewRepository(pool).EnsureAPIKey(ctx); err != nil {
-		slog.Error("ensuring API key", "error", err)
-		os.Exit(1)
+	switch *role {
+	case "api", "all":
+		// Only the API role owns schema changes (serialised by an advisory
+		// lock inside Migrate), so several replicas starting together are safe.
+		if err := db.Migrate(ctx, pool); err != nil {
+			slog.Error("migrating database", "error", err)
+			os.Exit(1)
+		}
+		if err := settings.NewRepository(pool).EnsureAPIKey(ctx); err != nil {
+			slog.Error("ensuring API key", "error", err)
+			os.Exit(1)
+		}
+	case "worker":
+		// Workers never migrate; they wait for the API to finish.
+		if err := db.WaitForSchema(ctx, pool, 2*time.Minute); err != nil {
+			slog.Error("waiting for schema", "error", err)
+			os.Exit(1)
+		}
 	}
 
 	rdb := redis.NewClient(&redis.Options{Addr: cfg.RedisAddr, Password: cfg.RedisPassword})
@@ -78,8 +88,17 @@ func main() {
 }
 
 func runAPI(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, rdb *redis.Client) {
-	handler := api.New(pool, rdb, cfg.TMDBAPIKey)
-	srv := &http.Server{Addr: cfg.HTTPAddr, Handler: handler}
+	handler := api.New(pool, rdb, cfg.TMDBAPIKey, cfg.TrustedProxies)
+	srv := &http.Server{
+		Addr:    cfg.HTTPAddr,
+		Handler: handler,
+		// Slowloris and idle-connection protection; bodies are small JSON.
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    1 << 16,
+	}
 
 	go func() {
 		<-ctx.Done()

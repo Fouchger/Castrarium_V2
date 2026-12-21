@@ -2,101 +2,170 @@ package db
 
 import (
 	"context"
+	"embed"
 	"fmt"
+	"io/fs"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Migrate applies Castrarium's schema. Statements are idempotent
-// (CREATE ... IF NOT EXISTS) rather than versioned migrations, since the
-// schema is still small and changing fast during Phase 2 - a real
-// migration tool can replace this once it's worth the overhead.
+//go:embed migrations/*.sql
+var migrationFiles embed.FS
+
+// migrationLockKey is the Postgres advisory-lock id that serialises schema
+// changes across every API/worker process.
+const migrationLockKey int64 = 0x4361737472617269 // "Castrari"
+
+type migration struct {
+	version int
+	name    string
+	sql     string
+}
+
+func loadMigrations() ([]migration, error) {
+	entries, err := fs.ReadDir(migrationFiles, "migrations")
+	if err != nil {
+		return nil, err
+	}
+	var out []migration
+	for _, e := range entries {
+		name := e.Name()
+		prefix, _, ok := strings.Cut(name, "_")
+		if !ok || !strings.HasSuffix(name, ".sql") {
+			return nil, fmt.Errorf("migration %q: want NNNN_name.sql", name)
+		}
+		v, err := strconv.Atoi(prefix)
+		if err != nil {
+			return nil, fmt.Errorf("migration %q: bad version: %w", name, err)
+		}
+		b, err := migrationFiles.ReadFile("migrations/" + name)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, migration{version: v, name: name, sql: string(b)})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].version < out[j].version })
+	for i := 1; i < len(out); i++ {
+		if out[i].version == out[i-1].version {
+			return nil, fmt.Errorf("duplicate migration version %d", out[i].version)
+		}
+	}
+	return out, nil
+}
+
+// Migrate applies every pending migration in order. Each one runs in its
+// own transaction and is recorded in schema_migrations, and the whole run
+// holds a Postgres advisory lock, so several processes starting at once
+// (api + workers) can't race: the first applies, the rest wait and find
+// nothing to do. Migration 0001 is the old idempotent schema, so databases
+// created before versioning simply record it as applied.
+//
+// Add a change by dropping the next NNNN_name.sql into migrations/; never
+// edit one that has shipped.
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
-	const schema = `
-CREATE TABLE IF NOT EXISTS users (
-	id TEXT PRIMARY KEY,
-	email TEXT NOT NULL UNIQUE,
-	display_name TEXT NOT NULL DEFAULT '',
-	password_hash TEXT,
-	plex_id TEXT UNIQUE,
-	plex_username TEXT,
-	plex_token TEXT,
-	avatar TEXT,
-	is_admin BOOLEAN NOT NULL DEFAULT FALSE,
-	permissions BIGINT NOT NULL DEFAULT 0,
-	is_owner BOOLEAN NOT NULL DEFAULT FALSE,
-	created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-ALTER TABLE users ADD COLUMN IF NOT EXISTS permissions BIGINT NOT NULL DEFAULT 0;
-ALTER TABLE users ADD COLUMN IF NOT EXISTS is_owner BOOLEAN NOT NULL DEFAULT FALSE;
-
--- At most one instance owner, even under concurrent first-user bootstraps
--- (#255). Skipped (with a notice) on databases that already hold several
--- owners from before this guard existed, so startup never fails on them.
-DO $$
-BEGIN
-	CREATE UNIQUE INDEX IF NOT EXISTS users_single_owner ON users (is_owner) WHERE is_owner;
-EXCEPTION WHEN unique_violation THEN
-	RAISE NOTICE 'users_single_owner not created: multiple owners already exist';
-END
-$$;
-
--- Singleton row (id is always TRUE) holding app-wide settings an admin
--- configures through Settings > General, e.g. a self-supplied TMDB API
--- key instead of the TMDB_API_KEY env var - see internal/settings.
-CREATE TABLE IF NOT EXISTS app_settings (
-	id BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (id),
-	tmdb_api_key TEXT NOT NULL DEFAULT '',
-	app_title TEXT NOT NULL DEFAULT 'Castrarium',
-	app_url TEXT NOT NULL DEFAULT '',
-	api_key TEXT NOT NULL DEFAULT ''
-);
-INSERT INTO app_settings (id) VALUES (TRUE) ON CONFLICT (id) DO NOTHING;
-
-ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS app_title TEXT NOT NULL DEFAULT 'Castrarium';
-ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS app_url TEXT NOT NULL DEFAULT '';
-ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS api_key TEXT NOT NULL DEFAULT '';
-
--- Settings > Media Servers (issue #29/#30): which media server type is
--- configured, its connection details, and its library list. Jellyfin/Emby
--- fields are stored even though there's no real client talking to them
--- yet (internal/api/mediaservers.go), so nothing is lost once one exists.
-ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS media_server_type TEXT NOT NULL DEFAULT '';
-ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS plex_ip TEXT NOT NULL DEFAULT '';
-ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS plex_port INTEGER NOT NULL DEFAULT 32400;
-ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS plex_use_ssl BOOLEAN NOT NULL DEFAULT FALSE;
-ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS plex_machine_id TEXT NOT NULL DEFAULT '';
-ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS plex_server_name TEXT NOT NULL DEFAULT '';
-ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS plex_libraries JSONB NOT NULL DEFAULT '[]';
-ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS jellyfin_url TEXT NOT NULL DEFAULT '';
-ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS jellyfin_api_key TEXT NOT NULL DEFAULT '';
-ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS jellyfin_server_name TEXT NOT NULL DEFAULT '';
-ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS jellyfin_libraries JSONB NOT NULL DEFAULT '[]';
-ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS plex_web_app_url TEXT NOT NULL DEFAULT '';
-
--- Tautulli (optional, Plex-only, configured alongside Plex on Seerr's own
--- Plex settings page): watch-history stats for Plex media. Persistence
--- only, same as Seerr's own save action - no live connection test.
-ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS tautulli_hostname TEXT NOT NULL DEFAULT '';
-ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS tautulli_port INTEGER NOT NULL DEFAULT 8181;
-ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS tautulli_use_ssl BOOLEAN NOT NULL DEFAULT FALSE;
-ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS tautulli_url_base TEXT NOT NULL DEFAULT '';
-ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS tautulli_api_key TEXT NOT NULL DEFAULT '';
-ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS tautulli_external_url TEXT NOT NULL DEFAULT '';
-
--- Settings > Notifications (issue #31/#32): one JSON object per
--- notification agent (email/webpush/discord/gotify/ntfy/pushbullet/
--- pushover/slack/telegram/webhook), keyed by agent id, each an arbitrary
--- object holding that agent's own fields - see internal/settings
--- (GetNotificationAgent/SetNotificationAgent) rather than one column per
--- agent per field, since the shape differs per agent and there are 10 of
--- them.
-ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS notification_agents JSONB NOT NULL DEFAULT '{}'::jsonb;
-`
-	if _, err := pool.Exec(ctx, schema); err != nil {
-		return fmt.Errorf("applying schema: %w", err)
+	migs, err := loadMigrations()
+	if err != nil {
+		return err
 	}
 
+	conn, err := pool.Acquire(ctx)
+	if err != nil {
+		return fmt.Errorf("acquiring connection: %w", err)
+	}
+	defer conn.Release()
+
+	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock($1)`, migrationLockKey); err != nil {
+		return fmt.Errorf("taking migration lock: %w", err)
+	}
+	defer func() {
+		// Background context: ctx may already be cancelled on shutdown.
+		_, _ = conn.Exec(context.Background(), `SELECT pg_advisory_unlock($1)`, migrationLockKey)
+	}()
+
+	if _, err := conn.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
+		version INTEGER PRIMARY KEY,
+		name TEXT NOT NULL,
+		applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+	)`); err != nil {
+		return fmt.Errorf("creating schema_migrations: %w", err)
+	}
+
+	applied := map[int]bool{}
+	rows, err := conn.Query(ctx, `SELECT version FROM schema_migrations`)
+	if err != nil {
+		return fmt.Errorf("reading schema_migrations: %w", err)
+	}
+	for rows.Next() {
+		var v int
+		if err := rows.Scan(&v); err != nil {
+			rows.Close()
+			return err
+		}
+		applied[v] = true
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	for _, m := range migs {
+		if applied[m.version] {
+			continue
+		}
+		tx, err := conn.Begin(ctx)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, m.sql); err != nil {
+			_ = tx.Rollback(ctx)
+			return fmt.Errorf("applying %s: %w", m.name, err)
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO schema_migrations (version, name) VALUES ($1, $2)`, m.version, m.name); err != nil {
+			_ = tx.Rollback(ctx)
+			return fmt.Errorf("recording %s: %w", m.name, err)
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return fmt.Errorf("committing %s: %w", m.name, err)
+		}
+	}
 	return nil
+}
+
+// LatestVersion is the highest migration version this binary knows about.
+func LatestVersion() (int, error) {
+	migs, err := loadMigrations()
+	if err != nil || len(migs) == 0 {
+		return 0, err
+	}
+	return migs[len(migs)-1].version, nil
+}
+
+// WaitForSchema blocks until the database has applied every migration this
+// binary ships (or timeout elapses). Workers call it instead of migrating:
+// the API role owns schema changes, so workers never race it.
+func WaitForSchema(ctx context.Context, pool *pgxpool.Pool, timeout time.Duration) error {
+	want, err := LatestVersion()
+	if err != nil {
+		return err
+	}
+	deadline := time.Now().Add(timeout)
+	for {
+		var have int
+		err := pool.QueryRow(ctx, `SELECT COALESCE(max(version), 0) FROM schema_migrations`).Scan(&have)
+		if err == nil && have >= want {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("schema at version %d, want %d (is the api role running?): %v", have, want, err)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
 }

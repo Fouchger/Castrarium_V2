@@ -3,6 +3,7 @@ package api
 
 import (
 	"encoding/json"
+	"net"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -30,7 +31,7 @@ type Server struct {
 
 // New builds a Server and its router. tmdbAPIKey may be empty - TMDB-backed
 // endpoints degrade gracefully rather than erroring when it is.
-func New(db *pgxpool.Pool, rdb *redis.Client, tmdbAPIKey string) http.Handler {
+func New(db *pgxpool.Pool, rdb *redis.Client, tmdbAPIKey string, trustedProxies []*net.IPNet) http.Handler {
 	s := &Server{
 		db:          db,
 		redis:       rdb,
@@ -44,7 +45,9 @@ func New(db *pgxpool.Pool, rdb *redis.Client, tmdbAPIKey string) http.Handler {
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
-	r.Use(middleware.RealIP)
+	r.Use(trustedRealIP(trustedProxies))
+	r.Use(securityHeaders)
+	r.Use(limitBody)
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
 
