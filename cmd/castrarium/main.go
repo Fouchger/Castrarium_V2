@@ -55,7 +55,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	rdb := redis.NewClient(&redis.Options{Addr: cfg.RedisAddr})
+	rdb := redis.NewClient(&redis.Options{Addr: cfg.RedisAddr, Password: cfg.RedisPassword})
 	defer rdb.Close()
 
 	switch *role {
@@ -103,7 +103,7 @@ func runWorker(cfg config.Config, pool *pgxpool.Pool) {
 }
 
 func runWorkerErr(cfg config.Config, pool *pgxpool.Pool) error {
-	srv := queue.NewServer(cfg.RedisAddr, cfg.WorkerConcurrency)
+	srv := queue.NewServer(cfg.RedisAddr, cfg.RedisPassword, cfg.WorkerConcurrency)
 	mux := worker.Mux(worker.Deps{DB: pool})
 	slog.Info("worker started", "concurrency", cfg.WorkerConcurrency)
 	return srv.Run(mux)

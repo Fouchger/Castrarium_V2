@@ -21,11 +21,11 @@ name: castrarium-dev
 services:
   postgres:
     container_name: castrarium-postgres-dev
-    image: postgres:latest
+    image: postgres:18
     restart: unless-stopped
     environment:
       POSTGRES_USER: castrarium
-      POSTGRES_PASSWORD: castrarium
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env (see .env.example)}
       POSTGRES_DB: castrarium
     volumes:
       - ./appdata/postgres:/var/lib/postgresql
@@ -37,12 +37,15 @@ services:
 
   redis:
     container_name: castrarium-redis-dev
-    image: redis:latest
+    image: redis:8
     restart: unless-stopped
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\""]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set in .env (see .env.example)}
     volumes:
       - ./appdata/redis:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -57,8 +60,10 @@ services:
         required: false
     environment:
       HTTP_ADDR: ":6970"
-      DATABASE_URL: postgres://castrarium:castrarium@postgres:5432/castrarium?sslmode=disable
+      DATABASE_URL: postgres://castrarium:${POSTGRES_PASSWORD}@postgres:5432/castrarium?sslmode=disable
       REDIS_ADDR: redis:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set in .env (see .env.example)}
+      CASTRARIUM_ENV: ${CASTRARIUM_ENV:-production}
     ports:
       - "6960:6970"
     depends_on:
@@ -73,8 +78,10 @@ services:
     restart: unless-stopped
     command: ["-role=worker"]
     environment:
-      DATABASE_URL: postgres://castrarium:castrarium@postgres:5432/castrarium?sslmode=disable
+      DATABASE_URL: postgres://castrarium:${POSTGRES_PASSWORD}@postgres:5432/castrarium?sslmode=disable
       REDIS_ADDR: redis:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set in .env (see .env.example)}
+      CASTRARIUM_ENV: ${CASTRARIUM_ENV:-production}
       WORKER_CONCURRENCY: "10"
     depends_on:
       postgres:
