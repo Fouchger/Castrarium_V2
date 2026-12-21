@@ -1,0 +1,351 @@
+# Castrarium's HTTP API. internal/api/openapi_test.go fails the build if a
+# route and this file drift apart. Routes marked "Seerr-compatible" follow
+# the path and field names in Seerr's seerr-api.yml.
+openapi: 3.0.3
+info:
+  title: Castrarium API
+  version: 0.0.0-dev
+  description: >
+    Sign in for a session cookie, or send the API key from Settings > General
+    in X-Api-Key. Browser writes must be same-origin. User ids are UUIDs.
+    Request and response bodies are JSON.
+servers:
+  - url: /
+security:
+  - cookieAuth: []
+  - apiKey: []
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: castrarium_session
+    apiKey:
+      type: apiKey
+      in: header
+      name: X-Api-Key
+paths:
+  /healthz:
+    get:
+      summary: Liveness of the database and Redis
+      security: []
+      responses:
+        "200": {description: OK}
+  /api/v1/status:
+    get:
+      summary: Version and public app info (Seerr-compatible)
+      security: []
+      responses:
+        "200": {description: OK}
+  /api/v1/openapi.yaml:
+    get:
+      summary: This document
+      security: []
+      responses:
+        "200": {description: OK}
+  /api/v1/backdrops:
+    get:
+      summary: Login page backdrop images
+      security: []
+      responses:
+        "200": {description: OK}
+  /api/v1/dashboard:
+    get:
+      summary: System health and user count
+      responses:
+        "200": {description: OK}
+  /api/v1/auth/me:
+    get:
+      summary: The signed-in user (Seerr-compatible)
+      responses:
+        "200": {description: OK}
+  /api/v1/auth/local:
+    post:
+      summary: Sign in with email and password
+      security: []
+      responses:
+        "200": {description: OK}
+  /api/v1/auth/plex:
+    post:
+      summary: Sign in with a Plex token
+      security: []
+      responses:
+        "200": {description: OK}
+  /api/v1/auth/jellyfin:
+    post:
+      summary: Sign in with Jellyfin or Emby
+      security: []
+      responses:
+        "200": {description: OK}
+  /api/v1/auth/logout:
+    post:
+      summary: End this session
+      responses:
+        "200": {description: OK}
+  /api/v1/auth/logout-all:
+    post:
+      summary: End every session of this user
+      responses:
+        "200": {description: OK}
+  /api/v1/auth/reset-password:
+    post:
+      summary: Request a password reset
+      security: []
+      responses:
+        "200": {description: OK}
+  /api/v1/auth/reset-password/{token}:
+    parameters:
+      - {name: token, in: path, required: true, schema: {type: string}}
+    post:
+      summary: Complete a password reset
+      security: []
+      responses:
+        "200": {description: OK}
+  /api/v1/user:
+    get:
+      summary: List users (Seerr-compatible)
+      responses:
+        "200": {description: OK}
+  /api/v1/user/{userID}:
+    parameters:
+      - {name: userID, in: path, required: true, schema: {type: string}}
+    get:
+      summary: Get a user (Seerr-compatible)
+      responses:
+        "200": {description: OK}
+  /api/v1/users:
+    get:
+      summary: List users
+      responses:
+        "200": {description: OK}
+    post:
+      summary: Create a local user
+      responses:
+        "200": {description: OK}
+    put:
+      summary: Bulk update permissions
+      responses:
+        "200": {description: OK}
+  /api/v1/users/me:
+    get:
+      summary: The signed-in user
+      responses:
+        "200": {description: OK}
+    put:
+      summary: Update your profile
+      responses:
+        "200": {description: OK}
+  /api/v1/users/me/password:
+    post:
+      summary: Change your password
+      responses:
+        "200": {description: OK}
+  /api/v1/users/import-from-plex:
+    post:
+      summary: Import Plex friends
+      responses:
+        "200": {description: OK}
+  /api/v1/users/plex-friends:
+    get:
+      summary: Plex friends available to import
+      responses:
+        "200": {description: OK}
+  /api/v1/users/jellyfin-users:
+    get:
+      summary: Jellyfin users available to import
+      responses:
+        "200": {description: OK}
+  /api/v1/users/import-from-jellyfin:
+    post:
+      summary: Import Jellyfin users
+      responses:
+        "200": {description: OK}
+  /api/v1/users/{userID}:
+    parameters:
+      - {name: userID, in: path, required: true, schema: {type: string}}
+    get:
+      summary: Get a user
+      responses:
+        "200": {description: OK}
+    put:
+      summary: Update a user
+      responses:
+        "200": {description: OK}
+    delete:
+      summary: Delete a user
+      responses:
+        "200": {description: OK}
+  /api/v1/users/{userID}/password:
+    parameters:
+      - {name: userID, in: path, required: true, schema: {type: string}}
+    post:
+      summary: Set a user's password
+      responses:
+        "200": {description: OK}
+  /api/v1/users/{userID}/reset-password-link:
+    parameters:
+      - {name: userID, in: path, required: true, schema: {type: string}}
+    post:
+      summary: Create a password reset link
+      responses:
+        "200": {description: OK}
+  /api/v1/settings/public:
+    get:
+      summary: Public settings (Seerr-compatible)
+      security: []
+      responses:
+        "200": {description: OK}
+  /api/v1/settings/initialize:
+    post:
+      summary: Returns public settings (Seerr-compatible)
+      security: []
+      responses:
+        "200": {description: OK}
+  /api/v1/settings/main:
+    get:
+      summary: Main settings, read-only (Seerr-compatible)
+      responses:
+        "200": {description: OK}
+  /api/v1/settings/general:
+    get:
+      summary: General settings
+      responses:
+        "200": {description: OK}
+    put:
+      summary: Update general settings
+      responses:
+        "200": {description: OK}
+  /api/v1/settings/general/regenerate-api-key:
+    post:
+      summary: Issue a new API key
+      responses:
+        "200": {description: OK}
+  /api/v1/settings/users:
+    get:
+      summary: User and sign-in settings
+      responses:
+        "200": {description: OK}
+    put:
+      summary: Update user and sign-in settings
+      responses:
+        "200": {description: OK}
+  /api/v1/settings/media-servers:
+    get:
+      summary: Media server settings
+      responses:
+        "200": {description: OK}
+    put:
+      summary: Update media server settings
+      responses:
+        "200": {description: OK}
+  /api/v1/settings/media-servers/plex/devices:
+    get:
+      summary: Discover Plex servers
+      responses:
+        "200": {description: OK}
+  /api/v1/settings/media-servers/plex/libraries/sync:
+    post:
+      summary: Sync Plex libraries
+      responses:
+        "200": {description: OK}
+  /api/v1/settings/media-servers/plex/libraries/{libraryId}:
+    parameters:
+      - {name: libraryId, in: path, required: true, schema: {type: string}}
+    put:
+      summary: Enable or disable a library
+      responses:
+        "200": {description: OK}
+  /api/v1/settings/notifications:
+    get:
+      summary: All notification agents
+      responses:
+        "200": {description: OK}
+  /api/v1/settings/notifications/{agentId}:
+    parameters:
+      - {name: agentId, in: path, required: true, schema: {type: string}}
+    get:
+      summary: One notification agent
+      responses:
+        "200": {description: OK}
+    put:
+      summary: Save a notification agent
+      responses:
+        "200": {description: OK}
+  /api/v1/settings/notifications/{agentId}/test:
+    parameters:
+      - {name: agentId, in: path, required: true, schema: {type: string}}
+    post:
+      summary: Send a test notification
+      responses:
+        "200": {description: OK}
+  /api/v1/settings/about:
+    get:
+      summary: About (not built yet)
+      responses:
+        "200": {description: OK}
+  /api/v1/discover/trending:
+    get:
+      summary: Trending movies and series (Seerr-compatible)
+      responses:
+        "200": {description: OK}
+  /api/v1/discover/movies:
+    get:
+      summary: Popular movies (Seerr-compatible)
+      responses:
+        "200": {description: OK}
+  /api/v1/discover/movies/upcoming:
+    get:
+      summary: Upcoming movies (Seerr-compatible)
+      responses:
+        "200": {description: OK}
+  /api/v1/discover/tv:
+    get:
+      summary: Popular series (Seerr-compatible)
+      responses:
+        "200": {description: OK}
+  /api/v1/discover/tv/upcoming:
+    get:
+      summary: Upcoming series (Seerr-compatible)
+      responses:
+        "200": {description: OK}
+  /api/v1/system/status:
+    get:
+      summary: Not built yet
+      responses:
+        "200": {description: OK}
+  /api/v1/system/tasks:
+    get:
+      summary: Not built yet
+      responses:
+        "200": {description: OK}
+  /api/v1/system/tasks/{taskID}/trigger:
+    parameters:
+      - {name: taskID, in: path, required: true, schema: {type: string}}
+    post:
+      summary: Not built yet
+      responses:
+        "200": {description: OK}
+  /api/v1/system/backup:
+    get:
+      summary: Not built yet
+      responses:
+        "200": {description: OK}
+    post:
+      summary: Not built yet
+      responses:
+        "200": {description: OK}
+  /api/v1/system/updates:
+    get:
+      summary: Not built yet
+      responses:
+        "200": {description: OK}
+  /api/v1/system/events:
+    get:
+      summary: Not built yet
+      responses:
+        "200": {description: OK}
+  /api/v1/system/logs:
+    get:
+      summary: Not built yet
+      responses:
+        "200": {description: OK}

@@ -14,6 +14,7 @@ import { useNotificationAgent } from './useNotificationAgent';
 
 interface GotifyConfig extends Record<string, unknown> {
   enabled: boolean;
+  embedPoster: boolean;
   types: number;
   url: string;
   token: string;
@@ -21,7 +22,7 @@ interface GotifyConfig extends Record<string, unknown> {
   locale: string;
 }
 
-const defaults: GotifyConfig = { enabled: false, types: 0, url: '', token: '', priority: 1, locale: 'en' };
+const defaults: GotifyConfig = { enabled: false, embedPoster: false, types: 0, url: '', token: '', priority: 1, locale: 'en' };
 
 export default function GotifyTab() {
   const { config, setField, loading, save, saveStatus, saveError, test, testStatus, testError } =
@@ -33,6 +34,9 @@ export default function GotifyTab() {
     <SectionCard title="Gotify" description="Configure the settings for Gotify notifications.">
       <SettingsRow label="Enable Agent">
         <input type="checkbox" checked={config.enabled} onChange={(e) => setField('enabled', e.target.checked)} />
+      </SettingsRow>
+      <SettingsRow label="Embed Poster">
+        <input type="checkbox" checked={config.embedPoster} onChange={(e) => setField('embedPoster', e.target.checked)} />
       </SettingsRow>
       <SettingsRow label="Server URL">
         <input className={inputStyles.input} value={config.url} onChange={(e) => setField('url', e.target.value)} />

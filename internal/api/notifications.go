@@ -346,6 +346,20 @@ func sendDiscordTest(ctx context.Context, cfg map[string]any, subject, message s
 		payload["content"] = fmt.Sprintf("<@&%s>", roleID)
 	}
 
+	if thread := strField(cfg, "webhookThreadId"); thread != "" {
+		if _, err := strconv.ParseUint(thread, 10, 64); err != nil {
+			return fmt.Errorf("you must provide a valid Discord Thread ID")
+		}
+		u, err := url.Parse(webhookURL)
+		if err != nil {
+			return fmt.Errorf("the Webhook URL is not a valid URL")
+		}
+		q := u.Query()
+		q.Set("thread_id", thread)
+		u.RawQuery = q.Encode()
+		webhookURL = u.String()
+	}
+
 	resp, err := httpPostJSON(ctx, webhookURL, nil, payload)
 	return checkTestResponse(resp, err, "Discord")
 }

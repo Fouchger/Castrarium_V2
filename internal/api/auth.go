@@ -33,6 +33,7 @@ import (
 
 func (s *Server) mountAuth(r chi.Router) {
 	r.Route("/auth", func(r chi.Router) {
+		r.Get("/me", s.handleUsersMe)
 		r.Post("/local", s.handleAuthLocal)
 		r.Post("/plex", s.handleAuthPlex)
 		r.Post("/jellyfin", s.handleAuthJellyfin)
@@ -75,6 +76,17 @@ func writeError(w http.ResponseWriter, status int, message string) {
 	writeJSON(w, status, map[string]string{"error": message})
 }
 
+// userType is Seerr's UserType enum: 1 Plex, 2 local, 3 Jellyfin.
+func userType(u *user.User) int {
+	switch {
+	case u.PlexID != nil:
+		return 1
+	case u.JellyfinUserID != nil:
+		return 3
+	}
+	return 2
+}
+
 func publicUser(u *user.User) map[string]any {
 	return map[string]any{
 		"id":           u.ID,
@@ -92,6 +104,10 @@ func publicUser(u *user.User) map[string]any {
 		"hasPassword":  u.PasswordHash != nil,
 		"createdAt":    u.CreatedAt,
 		"plexUsername": u.PlexUsername,
+		// Seerr's User field names, for Seerr-aware clients.
+		"username":     u.DisplayName,
+		"userType":     userType(u),
+		"requestCount": 0,
 	}
 }
 

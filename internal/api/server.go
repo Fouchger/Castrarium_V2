@@ -12,9 +12,11 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/Fouchger/Castrarium/internal/auth"
+	"github.com/Fouchger/Castrarium/internal/permission"
 	"github.com/Fouchger/Castrarium/internal/settings"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
 	"github.com/Fouchger/Castrarium/internal/user"
+	"github.com/Fouchger/Castrarium/internal/version"
 )
 
 // Server bundles the dependencies HTTP handlers need.
@@ -55,12 +57,16 @@ func New(db *pgxpool.Pool, rdb *redis.Client, tmdbAPIKey string, trustedProxies 
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Use(csrfProtect)
 		r.Get("/status", s.handleStatus)
+		r.Get("/openapi.yaml", handleOpenAPI)
+		r.Get("/user", s.requirePermission(int64(permission.ManageUsers))(http.HandlerFunc(s.handleUsersList)).ServeHTTP)
+		r.Get("/user/{userID}", s.handleUsersGet)
 		r.Get("/backdrops", s.handleBackdrops)
 		r.Get("/dashboard", s.handleDashboard)
 		s.mountAuth(r)
 		s.mountUsers(r)
 		s.mountSettings(r)
 		s.mountSystem(r)
+		s.mountDiscover(r)
 	})
 
 	return r
@@ -102,7 +108,12 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"service":         "castrarium",
-		"status":          "scaffold",
+		"status":          "ok",
+		"version":         version.Version,
+		"commitTag":       version.CommitTag,
+		"updateAvailable": false,
+		"commitsBehind":   0,
+		"restartRequired": false,
 		"appTitle":        appTitle,
 		"localLogin":      localLogin,
 		"mediaServerType": mediaServerType,

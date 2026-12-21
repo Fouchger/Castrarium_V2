@@ -174,3 +174,40 @@ func TestUserSettingsRoundTripAndValidation(t *testing.T) {
 		t.Fatalf("no sign-in method: %d, want 400 (%s)", rec.Code, rec.Body.String())
 	}
 }
+
+func TestSeerrCompatibleEndpoints(t *testing.T) {
+	h, _ := newTestServer(t)
+
+	get := func(path string, cookie *http.Cookie) map[string]any {
+		rec := doJSON(h, http.MethodGet, path, nil, cookie, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s: %d %s", path, rec.Code, rec.Body.String())
+		}
+		var out map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	if st := get("/api/v1/status", nil); st["version"] == nil || st["commitTag"] == nil {
+		t.Fatalf("status lacks version fields: %v", st)
+	}
+	if pub := get("/api/v1/settings/public", nil); pub["initialized"] != true || pub["mediaServerType"] != float64(4) {
+		t.Fatalf("public settings: %v", pub)
+	}
+	if rec := doJSON(h, http.MethodGet, "/api/v1/settings/main", nil, nil, nil); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous settings/main: %d", rec.Code)
+	}
+
+	cookie := sessionCookie(t, login(t, h, "owner@example.test", "correct-horse-battery"))
+	if me := get("/api/v1/auth/me", cookie); me["email"] != "owner@example.test" || me["userType"] != float64(2) {
+		t.Fatalf("auth/me: %v", me)
+	}
+	if list := get("/api/v1/user", cookie); list["pageInfo"] == nil {
+		t.Fatalf("user list: %v", list)
+	}
+	if main := get("/api/v1/settings/main", cookie); main["applicationTitle"] != "Castrarium" {
+		t.Fatalf("settings/main: %v", main)
+	}
+}
