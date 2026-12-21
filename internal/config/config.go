@@ -3,6 +3,7 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"strconv"
 	"strings"
@@ -18,6 +19,11 @@ const (
 	// compose stack and the Dockerfile's EXPOSE.
 	DefaultHTTPAddr = ":6970"
 )
+
+// DefaultTrustedProxies are loopback and RFC1918/ULA ranges: the bundled
+// nginx (and typical Docker/LAN reverse proxies) live here, a public client
+// never does, so spoofed forwarding headers from the internet are ignored.
+const DefaultTrustedProxies = "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7"
 
 // weakPasswords are credentials that shipped in earlier compose files and
 // .env.example; production refuses to run with any of them.
@@ -45,6 +51,10 @@ type Config struct {
 	// https://www.themoviedb.org/settings/api. Left empty, those features
 	// degrade gracefully rather than erroring.
 	TMDBAPIKey string
+	// TrustedProxies are the networks whose X-Real-IP / X-Forwarded-For
+	// headers are believed (TRUSTED_PROXIES, comma-separated CIDRs or IPs).
+	// Defaults to loopback and private ranges, which covers the bundled nginx.
+	TrustedProxies []*net.IPNet
 }
 
 // IsProduction reports whether the process runs with CASTRARIUM_ENV=production.
@@ -82,6 +92,12 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("parsing WORKER_CONCURRENCY: %w", err)
 	}
 	cfg.WorkerConcurrency = concurrency
+
+	proxies, err := parseTrustedProxies(getEnv("TRUSTED_PROXIES", DefaultTrustedProxies))
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.TrustedProxies = proxies
 
 	if err := cfg.validate(); err != nil {
 		return Config{}, err
@@ -154,4 +170,32 @@ func getSecret(key, fallback string) (string, error) {
 		return val, nil
 	}
 	return fallback, nil
+}
+
+// parseTrustedProxies parses a comma-separated list of CIDRs or bare IPs.
+func parseTrustedProxies(s string) ([]*net.IPNet, error) {
+	var nets []*net.IPNet
+	for _, part := range strings.Split(s, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		if !strings.Contains(part, "/") {
+			ip := net.ParseIP(part)
+			if ip == nil {
+				return nil, fmt.Errorf("TRUSTED_PROXIES: invalid IP %q", part)
+			}
+			bits := 32
+			if ip.To4() == nil {
+				bits = 128
+			}
+			part = fmt.Sprintf("%s/%d", part, bits)
+		}
+		_, n, err := net.ParseCIDR(part)
+		if err != nil {
+			return nil, fmt.Errorf("TRUSTED_PROXIES: %w", err)
+		}
+		nets = append(nets, n)
+	}
+	return nets, nil
 }
