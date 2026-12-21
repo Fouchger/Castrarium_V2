@@ -21,11 +21,11 @@ export default function CompleteReset({ token }: CompleteResetProps) {
     setError(null);
 
     if (password.length < 8) {
-      setError('Password must be at least 8 characters long.');
+      setError('Password is too short; should be a minimum of 8 characters');
       return;
     }
     if (password !== confirmPassword) {
-      setError('Passwords do not match.');
+      setError('Passwords must match');
       return;
     }
 
@@ -43,7 +43,7 @@ export default function CompleteReset({ token }: CompleteResetProps) {
         return;
       }
 
-      navigate('/login', { state: { message: 'Your password has been reset. You can now sign in.' } });
+      navigate('/login', { state: { message: 'Password reset successfully!' } });
     } catch {
       setError('Something went wrong while resetting your password.');
     } finally {

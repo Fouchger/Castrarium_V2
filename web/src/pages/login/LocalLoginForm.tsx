@@ -106,7 +106,7 @@ export default function LocalLoginForm({ onSuccess, appTitle }: LocalLoginFormPr
       </button>
 
       <Link to="/resetpassword" className={styles.forgotPassword}>
-        Forgot password?
+        Forgot Password?
       </Link>
     </form>
   );
