@@ -54,7 +54,7 @@ export default function DiscordTab() {
       <SettingsRow label="Webhook URL" description="Create a webhook integration in your server">
         <input className={inputStyles.input} value={config.webhookUrl} onChange={(e) => setField('webhookUrl', e.target.value)} />
       </SettingsRow>
-      <SettingsRow label="Thread ID" description="Optional: post into a specific thread or forum post">
+      <SettingsRow label="Thread ID" description="The ID of the thread channel to post notifications in. Leave empty to post in the webhook channel">
         <input className={inputStyles.input} value={config.webhookThreadId} onChange={(e) => setField('webhookThreadId', e.target.value)} />
       </SettingsRow>
       <SettingsRow label="Bot Username">
@@ -63,7 +63,7 @@ export default function DiscordTab() {
       <SettingsRow label="Bot Avatar URL">
         <input className={inputStyles.input} value={config.botAvatarUrl} onChange={(e) => setField('botAvatarUrl', e.target.value)} />
       </SettingsRow>
-      <SettingsRow label="Notification Role ID">
+      <SettingsRow label="Notification Role ID" description="The role ID to mention in the webhook message. Leave empty to disable mentions">
         <input
           className={inputStyles.input}
           value={config.webhookRoleId}

@@ -411,7 +411,7 @@ function PlexPanel({ config, onSaved }: { config: PlexConfig; onSaved: () => Pro
       </SectionCard>
 
       {config.machineId && (
-        <SectionCard title="Libraries" description="Choose which Plex libraries Castrarium uses.">
+        <SectionCard title="Plex Libraries" description="The libraries Castrarium scans for titles. Set up and save your Plex connection settings, then click the button below if no libraries are listed.">
           <SettingsRow label="Sync Libraries" description="Fetches the current library list from the connected Plex server.">
             <div className={styles.inlineActions}>
               <button type="button" className={inputStyles.save} onClick={sync} disabled={syncStatus === 'syncing'}>
