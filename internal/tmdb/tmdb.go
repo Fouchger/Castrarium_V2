@@ -92,3 +92,92 @@ func (c *Client) TrendingBackdrops(ctx context.Context, overrideKey string) ([]s
 
 	return backdrops, nil
 }
+
+// MediaResult is one movie or series card, in the field names Seerr's
+// Discover API returns (server/models/Search.ts, MIT).
+type MediaResult struct {
+	ID           int     `json:"id"`
+	MediaType    string  `json:"mediaType"`
+	Title        string  `json:"title,omitempty"`
+	Name         string  `json:"name,omitempty"`
+	PosterPath   string  `json:"posterPath,omitempty"`
+	Overview     string  `json:"overview,omitempty"`
+	ReleaseDate  string  `json:"releaseDate,omitempty"`
+	FirstAirDate string  `json:"firstAirDate,omitempty"`
+	VoteAverage  float64 `json:"voteAverage"`
+}
+
+// Page is one page of Discover results.
+type Page struct {
+	Page         int           `json:"page"`
+	TotalPages   int           `json:"totalPages"`
+	TotalResults int           `json:"totalResults"`
+	Results      []MediaResult `json:"results"`
+}
+
+type listResponse struct {
+	Page         int `json:"page"`
+	TotalPages   int `json:"total_pages"`
+	TotalResults int `json:"total_results"`
+	Results      []struct {
+		ID           int     `json:"id"`
+		MediaType    string  `json:"media_type"`
+		Title        string  `json:"title"`
+		Name         string  `json:"name"`
+		PosterPath   string  `json:"poster_path"`
+		Overview     string  `json:"overview"`
+		ReleaseDate  string  `json:"release_date"`
+		FirstAirDate string  `json:"first_air_date"`
+		VoteAverage  float64 `json:"vote_average"`
+	} `json:"results"`
+}
+
+// List fetches one page of a TMDB list endpoint. mediaType labels results
+// from endpoints that don't say (discover/movie, discover/tv); leave it
+// empty for mixed lists, where people and other non-media are dropped.
+func (c *Client) List(ctx context.Context, overrideKey, path, mediaType string, params url.Values) (*Page, error) {
+	key := c.resolveKey(overrideKey)
+	if key == "" {
+		return nil, fmt.Errorf("tmdb: no API key configured")
+	}
+	q := url.Values{}
+	for k, v := range params {
+		q[k] = v
+	}
+	q.Set("api_key", key)
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+path+"?"+q.Encode(), nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		// The URL carries the API key, so don't wrap the transport error.
+		return nil, fmt.Errorf("calling tmdb %s failed", path)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("tmdb returned %d", resp.StatusCode)
+	}
+
+	var body listResponse
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		return nil, fmt.Errorf("decoding tmdb response: %w", err)
+	}
+
+	page := &Page{Page: body.Page, TotalPages: body.TotalPages, TotalResults: body.TotalResults, Results: []MediaResult{}}
+	for _, r := range body.Results {
+		mt := r.MediaType
+		if mt == "" {
+			mt = mediaType
+		}
+		if mt != "movie" && mt != "tv" {
+			continue
+		}
+		page.Results = append(page.Results, MediaResult{
+			ID: r.ID, MediaType: mt, Title: r.Title, Name: r.Name, PosterPath: r.PosterPath,
+			Overview: r.Overview, ReleaseDate: r.ReleaseDate, FirstAirDate: r.FirstAirDate, VoteAverage: r.VoteAverage,
+		})
+	}
+	return page, nil
+}

@@ -18,6 +18,7 @@ interface DiscordConfig extends Record<string, unknown> {
   webhookUrl: string;
   botUsername: string;
   botAvatarUrl: string;
+  webhookThreadId: string;
   webhookRoleId: string;
   enableMentions: boolean;
   useUserLocale: boolean;
@@ -30,6 +31,7 @@ const defaults: DiscordConfig = {
   webhookUrl: '',
   botUsername: '',
   botAvatarUrl: '',
+  webhookThreadId: '',
   webhookRoleId: '',
   enableMentions: true,
   useUserLocale: true,
@@ -51,6 +53,9 @@ export default function DiscordTab() {
       </SettingsRow>
       <SettingsRow label="Webhook URL" description="Create a webhook integration in your server">
         <input className={inputStyles.input} value={config.webhookUrl} onChange={(e) => setField('webhookUrl', e.target.value)} />
+      </SettingsRow>
+      <SettingsRow label="Thread ID" description="Optional: post into a specific thread or forum post">
+        <input className={inputStyles.input} value={config.webhookThreadId} onChange={(e) => setField('webhookThreadId', e.target.value)} />
       </SettingsRow>
       <SettingsRow label="Bot Username">
         <input className={inputStyles.input} value={config.botUsername} onChange={(e) => setField('botUsername', e.target.value)} />

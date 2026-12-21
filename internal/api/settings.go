@@ -31,6 +31,11 @@ import (
 
 func (s *Server) mountSettings(r chi.Router) {
 	r.Route("/settings", func(r chi.Router) {
+		r.Get("/public", s.handleSettingsPublic)
+		// Seerr clients POST this after first-run setup; "initialized" simply
+		// means an owner exists here, so it only returns the public settings.
+		r.Post("/initialize", s.handleSettingsPublic)
+		r.Get("/main", s.handleSettingsMain)
 		r.Group(func(r chi.Router) {
 			r.Use(s.requirePermission(int64(permission.ManageSettings)))
 			r.Get("/general", s.handleSettingsGeneralGet)
