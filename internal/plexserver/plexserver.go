@@ -76,7 +76,7 @@ func (c *Client) GetStatus(ctx context.Context) (machineID, friendlyName string,
 	if err != nil {
 		return "", "", fmt.Errorf("calling plex server: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		return "", "", fmt.Errorf("plex server returned %d", resp.StatusCode)
@@ -127,7 +127,7 @@ func (c *Client) GetLibraries(ctx context.Context) ([]Library, error) {
 	if err != nil {
 		return nil, fmt.Errorf("calling plex server: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("plex server returned %d", resp.StatusCode)

@@ -25,6 +25,14 @@ stack, and working agreements.
   messages (including `Closes #N` and `Co-Authored-By:` trailers) carry into the squash commit,
   so issue-linking and co-authorship credit still work. Branches auto-delete on merge.
 
+## Checks
+
+Run `./scripts/test.sh` (or `./scripts/test.sh go` / `web`) and get it passing before opening a
+PR. It needs only Docker and runs the backend build, vet, tests against a throwaway Postgres,
+golangci-lint and govulncheck, then the frontend lint, tests, build and `npm audit`. The CI
+workflow is manual-only for now (`gh workflow run CI --ref <branch>`); it runs the same checks
+plus a Trivy scan of both production images.
+
 ## Issues and the Project board
 
 - Open a GitHub issue for the work before or as you start it.

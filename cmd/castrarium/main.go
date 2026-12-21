@@ -66,7 +66,7 @@ func main() {
 	}
 
 	rdb := redis.NewClient(&redis.Options{Addr: cfg.RedisAddr, Password: cfg.RedisPassword})
-	defer rdb.Close()
+	defer func() { _ = rdb.Close() }()
 
 	switch *role {
 	case "api":

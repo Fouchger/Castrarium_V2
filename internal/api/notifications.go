@@ -217,7 +217,7 @@ func (s *Server) handleNotificationAgentTest(w http.ResponseWriter, r *http.Requ
 	case "webhook":
 		sendErr = sendWebhookTest(ctx, body, testSubject, testMessage)
 	case "webpush":
-		sendErr = fmt.Errorf("Web Push test-send needs a VAPID keypair and a browser push subscription, neither of which exists in Castrarium yet - tracked in a separate issue linked from #31")
+		sendErr = fmt.Errorf("the Web Push test-send needs a VAPID keypair and a browser push subscription, neither of which exists in Castrarium yet - tracked in a separate issue linked from #31")
 	default:
 		sendErr = fmt.Errorf("no test sender for %s", agentID)
 	}
@@ -314,7 +314,7 @@ func checkTestResponse(resp *http.Response, err error, agentName string) error {
 	if err != nil {
 		return fmt.Errorf("unable to reach %s: %w", agentName, err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		return nil
 	}

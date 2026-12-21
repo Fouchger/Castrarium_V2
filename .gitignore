@@ -57,3 +57,6 @@ appdataloop/**
 # it was tripping deploy scripts' dirty-working-tree check for anyone
 # using Claude Code locally.
 .claude/
+
+# Local test-environment clone, if kept inside the checkout.
+Castrarium-test/

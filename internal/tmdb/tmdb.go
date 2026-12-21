@@ -72,7 +72,7 @@ func (c *Client) TrendingBackdrops(ctx context.Context, overrideKey string) ([]s
 	if err != nil {
 		return nil, fmt.Errorf("calling tmdb: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("tmdb returned %d", resp.StatusCode)

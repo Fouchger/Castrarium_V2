@@ -41,7 +41,7 @@ func GetPlexAccount(authToken string) (*PlexAccount, error) {
 	if err != nil {
 		return nil, fmt.Errorf("calling plex.tv: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("plex.tv returned %d", resp.StatusCode)
@@ -86,7 +86,7 @@ func GetFriends(authToken string) ([]PlexFriend, error) {
 	if err != nil {
 		return nil, fmt.Errorf("calling plex.tv: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("plex.tv returned %d", resp.StatusCode)
@@ -179,7 +179,7 @@ func GetDevices(authToken string) ([]PlexDevice, error) {
 	if err != nil {
 		return nil, fmt.Errorf("calling plex.tv: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("plex.tv returned %d", resp.StatusCode)
