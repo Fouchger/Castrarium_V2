@@ -283,7 +283,7 @@ func canModifyUser(target *user.User, requester *user.User) bool {
 }
 
 func canMakePermissionsChange(permissions int64, requester *user.User) bool {
-	return !(permission.Has(permissions, int64(permission.Admin)) && !requester.IsOwner)
+	return !permission.Has(permissions, int64(permission.Admin)) || requester.IsOwner
 }
 
 func (s *Server) handleUsersUpdate(w http.ResponseWriter, r *http.Request) {

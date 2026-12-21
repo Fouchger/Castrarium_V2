@@ -9,7 +9,9 @@ COPY internal ./internal
 RUN CGO_ENABLED=0 go build -o /out/castrarium ./cmd/castrarium
 
 FROM alpine:3.22
-RUN apk add --no-cache ca-certificates \
+# apk upgrade pulls in fixes for CVEs published after the base image was built.
+RUN apk upgrade --no-cache \
+    && apk add --no-cache ca-certificates \
     && addgroup -S -g 10001 castrarium \
     && adduser -S -u 10001 -G castrarium castrarium
 COPY --from=build /out/castrarium /usr/local/bin/castrarium
